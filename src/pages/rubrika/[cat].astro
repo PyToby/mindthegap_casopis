@@ -1,0 +1,41 @@
+---
+import Base from '../../layouts/Base.astro';
+import FeaturedArticle from '../../components/FeaturedArticle.astro';
+import ArticleTimeline from '../../components/ArticleTimeline.astro';
+import { getArticles } from '../../lib/content';
+import { getCommon } from '../../lib/page';
+
+const common = await getCommon();
+const user = Astro.locals.user;
+const cat = Astro.params.cat ?? '';
+const section = common.sectionMap[cat];
+if (!section) return Astro.redirect('/404');
+
+const from = Astro.url.searchParams.get('from') ?? '';
+const to = Astro.url.searchParams.get('to') ?? '';
+let list = (await getArticles()).filter((a) => a.cat === cat);
+if (from) list = list.filter((a) => a.date >= from);
+if (to) list = list.filter((a) => a.date.slice(0, 10) <= to);
+---
+<Base title={section.name} active={cat} common={common} user={user}>
+  <div class="narrow" data-cat={cat}>
+    <h1>{section.name}</h1>
+    <p class="lead">{section.description}</p>
+    <form class="filter" method="get">
+      <label>Od<input name="from" type="date" value={from} /></label>
+      <label>Do<input name="to" type="date" value={to} /></label>
+      <button class="btn" type="submit">Filtrovat</button>
+      <button class="btn" type="button" data-do="reset">Vše</button>
+    </form>
+    <div id="results">
+      {list.length > 0 ? (
+        <>
+          <FeaturedArticle article={list[0]} sections={common.sections} />
+          <ArticleTimeline list={list.slice(1)} sections={common.sections} today={common.today} />
+        </>
+      ) : (
+        <p class="empty">Nic jsme nenašli. Zkus jiné zadání.</p>
+      )}
+    </div>
+  </div>
+</Base>

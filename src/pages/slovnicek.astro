@@ -1,0 +1,56 @@
+---
+import Base from '../layouts/Base.astro';
+import { getTermList, normalizeText } from '../lib/content';
+import { getCommon } from '../lib/page';
+
+const common = await getCommon();
+const user = Astro.locals.user;
+const allTerms = await getTermList();
+const dict = allTerms.filter((t) => t.date <= common.today);
+const q = (Astro.url.searchParams.get('q') ?? '').trim();
+const area = Astro.url.searchParams.get('area') ?? '';
+const order = Astro.url.searchParams.get('order') ?? 'A–Ž';
+const areas = [...new Set(dict.map((t) => t.area))];
+const nq = normalizeText(q);
+const terms = dict
+  .filter((t) => (!area || t.area === area) && (!nq || normalizeText([t.title, t.area, t.lead, t.example].join(' ')).includes(nq)))
+  .sort((a, b) => a.title.localeCompare(b.title, 'cs') * (order === 'Ž–A' ? -1 : 1));
+---
+<Base title="Historie pojmů" common={common} user={user}>
+  <div class="narrow">
+    <h1>Historie pojmů</h1>
+    <form class="filter" method="get">
+      <label>Hledat pojem<input name="q" type="search" value={q} autocomplete="off" placeholder="Zadej hledaný výraz…" /></label>
+      <label>
+        Oblast
+        <select name="area">
+          <option value="">Všechny oblasti</option>
+          {areas.map((a) => <option value={a} selected={a === area}>{a}</option>)}
+        </select>
+      </label>
+      <label>
+        Řazení
+        <select name="order">
+          <option selected={order !== 'Ž–A'}>A–Ž</option>
+          <option selected={order === 'Ž–A'}>Ž–A</option>
+        </select>
+      </label>
+      <button class="btn" type="submit">Filtrovat</button>
+    </form>
+    <div id="results">
+      {terms.length > 0 ? (
+        <div class="termlist">
+          {terms.map((t) => (
+            <a class="term" href={`/pojem/${t.slug}`}>
+              <small>{t.area}</small>
+              <h3>{t.title}</h3>
+              <p>{t.lead}</p>
+            </a>
+          ))}
+        </div>
+      ) : (
+        <p class="empty">Nic jsme nenašli. Zkus jiné zadání.</p>
+      )}
+    </div>
+  </div>
+</Base>

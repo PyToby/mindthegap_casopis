@@ -1,0 +1,6 @@
+---
+import AdminPage from '../../components/AdminPage.astro';
+const tab = Astro.params.tab ?? 'article';
+if (!['article', 'author', 'term', 'poll'].includes(tab)) return Astro.redirect('/404');
+---
+<AdminPage tab={tab} />

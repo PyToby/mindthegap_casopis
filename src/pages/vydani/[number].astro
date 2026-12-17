@@ -1,0 +1,27 @@
+---
+import Base from '../../layouts/Base.astro';
+import ArticleTimeline from '../../components/ArticleTimeline.astro';
+import { getArticles, findIssueByNumber } from '../../lib/content';
+import { fmtDate } from '../../lib/dates';
+import { getCommon } from '../../lib/page';
+
+const common = await getCommon();
+const user = Astro.locals.user;
+const num = Number(Astro.params.number);
+const issue = Number.isFinite(num) ? await findIssueByNumber(num) : null;
+if (!issue) return Astro.redirect('/404');
+const list = (await getArticles()).filter((a) => a.issueNumber === num);
+---
+<Base title={issue.title} common={common} user={user}>
+  <div class="narrow">
+    <h1>{issue.title}</h1>
+    <small>Weekly / {fmtDate(issue.id)}</small>
+    <p class="lead">{issue.lead || 'Články tohoto vydání'}</p>
+    {list.length > 0 ? (
+      <ArticleTimeline list={list} sections={common.sections} today={common.today} />
+    ) : (
+      <p>V tomto vydání zatím nejsou žádné články.</p>
+    )}
+    <a class="btn" href="/archiv">Všechna vydání</a>
+  </div>
+</Base>

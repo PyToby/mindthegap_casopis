@@ -1,0 +1,38 @@
+---
+import Base from '../layouts/Base.astro';
+import GlossaryModule from '../components/GlossaryModule.astro';
+import PollModule from '../components/PollModule.astro';
+import FeaturedArticle from '../components/FeaturedArticle.astro';
+import ArticleTimeline from '../components/ArticleTimeline.astro';
+import Icon from '../components/Icon.astro';
+import { getArticles, getCurrentWeekPoll, getTermList, glossaryPick } from '../lib/content';
+import { getCommon } from '../lib/page';
+
+const common = await getCommon();
+const user = Astro.locals.user;
+const articles = await getArticles();
+const terms = await getTermList();
+const dict = terms.filter((t) => t.date <= common.today);
+const glossary = glossaryPick(dict, common.today, common.settings.glossary_start || '2026-12-01');
+const current = await getCurrentWeekPoll(user?.id ?? null);
+const rawLimit = Number(Astro.url.searchParams.get('limit') ?? 7);
+const limit = Math.max(7, Math.min(Number.isFinite(rawLimit) ? rawLimit : 7, 100));
+---
+<Base title="Nejnovější" common={common} user={user}>
+  <div class="home">
+    <div class="feed">
+      <div class="heading"><h1>Nejnovější</h1><span>Chronologicky <Icon name="down" /></span></div>
+      {articles.length > 0 && <FeaturedArticle article={articles[0]} sections={common.sections} />}
+      <ArticleTimeline list={articles.slice(1, limit)} sections={common.sections} today={common.today} home />
+      {articles.length > limit ? (
+        <a class="btn wide older" href={`/?limit=${limit + 6}`}>Starší články <Icon name="down" /></a>
+      ) : (
+        <a class="btn wide older" href="/archiv">Celý archiv</a>
+      )}
+    </div>
+    <aside>
+      <div id="deskGloss"><div data-glossary><GlossaryModule list={glossary.list} wait={glossary.wait} /></div></div>
+      <div id="deskPoll"><div data-poll><PollModule poll={current} week={common.week} user={user} next="/" /></div></div>
+    </aside>
+  </div>
+</Base>

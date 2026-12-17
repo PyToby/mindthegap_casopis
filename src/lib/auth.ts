@@ -1,0 +1,82 @@
+import { randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
+import type { AstroCookies } from 'astro';
+import { and, eq, gt } from 'drizzle-orm';
+import { db } from '../db';
+import { sessions, users } from '../db/schema';
+import { env } from './env';
+
+const scrypt = promisify(scryptCb) as (
+  password: string | Buffer,
+  salt: string | Buffer,
+  keylen: number,
+) => Promise<Buffer>;
+
+export const SESSION_COOKIE = 'mtg_session';
+const SESSION_DAYS = 30;
+export const COOKIE_SECURE = import.meta.env.PROD && env('COOKIE_SECURE') !== 'false';
+
+export async function hashPassword(password: string): Promise<string> {
+  const salt = randomBytes(16).toString('hex');
+  const hash = (await scrypt(password, salt, 64)).toString('hex');
+  return `scrypt$${salt}$${hash}`;
+}
+
+export async function verifyPassword(password: string, stored: string): Promise<boolean> {
+  const [algo, salt, hash] = stored.split('$');
+  if (algo !== 'scrypt' || !salt || !hash) return false;
+  const derived = await scrypt(password, salt, 64);
+  const expected = Buffer.from(hash, 'hex');
+  if (derived.length !== expected.length) return false;
+  return timingSafeEqual(derived, expected);
+}
+
+export type SessionUser = {
+  id: string;
+  email: string;
+  username: string;
+  isAdmin: boolean;
+  subscribed: boolean;
+};
+
+export function newRecoveryCode(): string {
+  return randomBytes(18).toString('base64url');
+}
+
+export async function createSession(userId: string, cookies: AstroCookies): Promise<void> {
+  const token = randomBytes(32).toString('hex');
+  const expiresAt = new Date(Date.now() + SESSION_DAYS * 86_400_000);
+  await db.insert(sessions).values({ token, userId, expiresAt });
+  cookies.set(SESSION_COOKIE, token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    path: '/',
+    secure: COOKIE_SECURE,
+    expires: expiresAt,
+  });
+}
+
+export async function getSessionUser(cookies: AstroCookies): Promise<SessionUser | null> {
+  const token = cookies.get(SESSION_COOKIE)?.value;
+  if (!token) return null;
+  const rows = await db
+    .select({
+      id: users.id,
+      email: users.email,
+      username: users.username,
+      isAdmin: users.isAdmin,
+    })
+    .from(sessions)
+    .innerJoin(users, eq(users.id, sessions.userId))
+    .where(and(eq(sessions.token, token), gt(sessions.expiresAt, new Date())))
+    .limit(1);
+  const row = rows[0];
+  if (!row) return null;
+  return { ...row, subscribed: false };
+}
+
+export async function destroySession(cookies: AstroCookies): Promise<void> {
+  const token = cookies.get(SESSION_COOKIE)?.value;
+  if (token) await db.delete(sessions).where(eq(sessions.token, token));
+  cookies.delete(SESSION_COOKIE, { path: '/' });
+}

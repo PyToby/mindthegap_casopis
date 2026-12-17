@@ -1,0 +1,54 @@
+---
+import type { PollView } from '../lib/content';
+import type { SessionUser } from '../lib/auth';
+import { fmtDate, midnight, isoDay, weekNo, DAY_MS } from '../lib/dates';
+import Icon from './Icon.astro';
+
+const { poll, archive = false, week, user, next = '/anketa' } = Astro.props as {
+  poll: PollView;
+  archive?: boolean;
+  week: string;
+  user: SessionUser | null;
+  next?: string;
+};
+const open = poll.isOpen && poll.week === week;
+const canVote = open && !!user && poll.mine == null;
+const year = isoDay(midnight(poll.week) + 3 * DAY_MS).slice(0, 4);
+---
+<section class="module poll">
+  <div class="cap">
+    <Icon name="graph" />
+    <h2>Graf týdne</h2>
+    <small>{String(weekNo(poll.week)).padStart(2, '0')} / {year}</small>
+  </div>
+  <div class="inside">
+    <h3>{poll.title}</h3>
+    <form id={canVote ? 'vote' : undefined} method="post" action="/api/vote">
+      <input type="hidden" name="next" value={next} />
+      {poll.options.map((o) => (
+        <label class="bar" title={`Počet hlasů · ${o.votes}`}>
+          <span>
+            {canVote && <input type="radio" name="choice" value={o.id} required />}
+            {!canVote && poll.mine === o.id && '✓ '}
+            {o.text} <b>{o.percent} %</b>
+          </span>
+          <i><em style={`width:${o.percent}%`}></em></i>
+        </label>
+      ))}
+      <small>{poll.total} {poll.total === 1 ? 'hlas' : poll.total > 1 && poll.total < 5 ? 'hlasy' : 'hlasů'} · {fmtDate(poll.start)} – {fmtDate(poll.end)}</small>
+      {canVote && <button class="btn wide blue" type="submit">Hlasovat</button>}
+    </form>
+    {!open && <p>{poll.week > week ? 'Hlasování ještě nezačalo.' : 'Hlasování skončilo.'}</p>}
+    {open && poll.mine != null && <p>Tvůj hlas je započítán.</p>}
+    {open && !user && (
+      <>
+        <p>Hlasovat mohou pouze přihlášení čtenáři. Jeden účet, jeden hlas.</p>
+        <div class="pair">
+          <a class="btn blue" href="/prihlasit/anketa">Přihlásit se</a>
+          <a class="btn" href="/registrace/anketa">Založit účet</a>
+        </div>
+      </>
+    )}
+    {!archive && <a class="textlink" href="/ankety">Archiv anket →</a>}
+  </div>
+</section>

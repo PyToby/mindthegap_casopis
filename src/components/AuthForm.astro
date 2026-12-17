@@ -1,0 +1,62 @@
+---
+import Base from '../layouts/Base.astro';
+import type { Common } from '../lib/page';
+import type { SessionUser } from '../lib/auth';
+
+const { mode, pageTitle, nextStep = '', common, user } = Astro.props as {
+  mode: 'login' | 'register' | 'recover';
+  pageTitle: string;
+  nextStep?: string;
+  common: Common;
+  user: SessionUser | null;
+};
+const action = `/api/auth/${mode}`;
+const nextSuffix = nextStep ? `/${encodeURIComponent(nextStep)}` : '';
+---
+<Base title={pageTitle} common={common} user={user}>
+  <div class="narrow">
+    <h1>{pageTitle}</h1>
+    <div class="notice">Čtenářský profil MTG je uložený v této databázi. Použij vlastní e-mail a jedinečné heslo.</div>
+    <form class="form" method="post" action={action}>
+      <input type="hidden" name="next" value={nextStep} />
+      <label>E-mail<input name="email" type="email" required maxlength="180" autocomplete="email" /></label>
+      {mode === 'register' && (
+        <label>Uživatelské jméno<input name="username" type="text" required minlength="2" maxlength="45" autocomplete="nickname" /></label>
+      )}
+      {mode === 'recover' && (
+        <label>Obnovovací kód z registrace<input name="code" type="text" required autocomplete="off" /></label>
+      )}
+      <label>
+        Heslo
+        <input
+          name="pass"
+          type="password"
+          required
+          minlength="8"
+          maxlength="128"
+          autocomplete={mode === 'login' ? 'current-password' : 'new-password'}
+        />
+      </label>
+      {(mode === 'register' || mode === 'recover') && (
+        <label>
+          Potvrzení hesla
+          <input name="pass2" type="password" required minlength="8" maxlength="128" autocomplete="new-password" />
+        </label>
+      )}
+      {mode === 'register' && (
+        <label>
+          <input type="checkbox" name="consent" required />Souhlasím se <a href="/soukromi">zpracováním osobních údajů</a>.
+        </label>
+      )}
+      <button class="btn blue" type="submit">{mode === 'recover' ? 'Změnit heslo' : pageTitle}</button>
+      {mode === 'login' ? (
+        <>
+          <a href={`/registrace${nextSuffix}`}>Založit účet</a>
+          <a href="/obnova">Zapomenuté heslo</a>
+        </>
+      ) : (
+        <a href={`/prihlasit${nextSuffix}`}>Přihlásit se</a>
+      )}
+    </form>
+  </div>
+</Base>

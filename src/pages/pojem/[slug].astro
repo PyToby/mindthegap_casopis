@@ -1,0 +1,25 @@
+---
+import Base from '../../layouts/Base.astro';
+import { getTermList } from '../../lib/content';
+import { fmtDate } from '../../lib/dates';
+import { getCommon } from '../../lib/page';
+
+const common = await getCommon();
+const user = Astro.locals.user;
+const slug = Astro.params.slug ?? '';
+const term = (await getTermList()).find((t) => t.slug === slug);
+if (!term) return Astro.redirect('/404');
+---
+<Base title={term.title} common={common} user={user}>
+  <div class="narrow">
+    <h1>{term.title}</h1>
+    <small>{term.area} / {fmtDate(term.date)}</small>
+    <p class="lead">{term.lead}</p>
+    <h2>V praxi</h2>
+    <p>{term.example}</p>
+    <div class="links">
+      <a href="/slovnicek">Všechny pojmy</a>
+      <a href={`/hledat/${encodeURIComponent(term.title)}`}>Vyhledat na webu</a>
+    </div>
+  </div>
+</Base>

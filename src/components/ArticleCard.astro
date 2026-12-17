@@ -1,0 +1,19 @@
+---
+import type { ArticleView, SectionView } from '../lib/content';
+import { sectionLabel } from '../lib/content';
+import Cover from './Cover.astro';
+import Icon from './Icon.astro';
+
+const { article, sections } = Astro.props as { article: ArticleView; sections: SectionView[] };
+---
+<a class="entry" href={`/clanek/${article.slug}`}>
+  <time>{article.date.slice(11)}</time>
+  <div class="summary">
+    <span class="category">{sectionLabel(sections, article.cat)}</span>
+    <h3>{article.title}</h3>
+    <p>{article.lead}</p>
+    <small>{article.author} &nbsp; / &nbsp; {article.readTime}</small>
+  </div>
+  <Cover article={article} />
+  <Icon name="up" />
+</a>

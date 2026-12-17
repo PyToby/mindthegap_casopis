@@ -1,0 +1,72 @@
+---
+import Base from '../layouts/Base.astro';
+import ArticleTimeline from '../components/ArticleTimeline.astro';
+import { getArticles, getTermList, normalizeText, sectionLabel } from '../lib/content';
+import { getCommon } from '../lib/page';
+
+const { initialQuery = '' } = Astro.props as { initialQuery?: string };
+const common = await getCommon();
+const user = Astro.locals.user;
+const q = (Astro.url.searchParams.get('q') ?? initialQuery).trim();
+const nq = normalizeText(q);
+const matches = (s: string) => normalizeText(s).includes(nq);
+const allArticles = await getArticles();
+const allTerms = await getTermList();
+
+let terms: typeof allTerms = [];
+let list: typeof allArticles = [];
+let cats: string[] = [];
+if (nq) {
+  terms = allTerms
+    .filter((t) => matches([t.title, t.area, t.lead, t.example].join(' ')))
+    .sort((a, b) => a.title.localeCompare(b.title, 'cs'));
+  list = allArticles.filter((a) =>
+    matches([a.title, sectionLabel(common.sections, a.cat), a.lead, ...a.blocks.map((b) => b.text)].join(' ')),
+  );
+  cats = common.sections.filter((s) => matches(s.name)).map((s) => s.key);
+}
+---
+<Base title="Vyhledávání" common={common} user={user}>
+  <div class="narrow">
+    <h1>Vyhledávání</h1>
+    <form class="filter" method="get">
+      <label>
+        Články, rubriky a pojmy
+        <input name="q" type="search" value={q} autocomplete="off" placeholder="Zadej hledaný výraz…" required />
+      </label>
+      <button class="btn" type="submit">Hledat</button>
+    </form>
+    <div id="results">
+      {q && (
+        <>
+          <div class="links">
+            {cats.map((k) => <a href={`/rubrika/${k}`}>{sectionLabel(common.sections, k)}</a>)}
+          </div>
+          {terms.length > 0 && (
+            <>
+              <h2>Pojmy ({terms.length})</h2>
+              <div class="termlist">
+                {terms.map((t) => (
+                  <a class="term" href={`/pojem/${t.slug}`}>
+                    <small>{t.area}</small>
+                    <h3>{t.title}</h3>
+                    <p>{t.lead}</p>
+                  </a>
+                ))}
+              </div>
+            </>
+          )}
+          {list.length > 0 && (
+            <>
+              <h2>Články ({list.length})</h2>
+              <ArticleTimeline list={list} sections={common.sections} today={common.today} />
+            </>
+          )}
+          {!list.length && !terms.length && !cats.length && (
+            <p class="empty">Nic jsme nenašli. Zkus jiné zadání.</p>
+          )}
+        </>
+      )}
+    </div>
+  </div>
+</Base>

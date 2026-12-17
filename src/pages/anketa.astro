@@ -1,0 +1,15 @@
+---
+import Base from '../layouts/Base.astro';
+import PollModule from '../components/PollModule.astro';
+import { getCurrentWeekPoll } from '../lib/content';
+import { getCommon } from '../lib/page';
+
+const common = await getCommon();
+const user = Astro.locals.user;
+const poll = await getCurrentWeekPoll(user?.id ?? null);
+---
+<Base title="Graf týdne" common={common} user={user}>
+  <div style="max-width:510px;margin:auto">
+    <PollModule poll={poll} week={common.week} user={user} next="/anketa" />
+  </div>
+</Base>

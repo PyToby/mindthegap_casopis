@@ -1,0 +1,22 @@
+---
+import type { TermView } from '../lib/content';
+import Icon from './Icon.astro';
+
+const { list, wait } = Astro.props as { list: TermView[]; wait: number };
+---
+<section class="module gloss">
+  <div class="cap">
+    <Icon name="book" />
+    <h2>Slovníček</h2>
+    <small>Nové pojmy<br />za {wait === 1 ? '1 den' : `${wait} dny`}</small>
+  </div>
+  <div class="inside">
+    {list.map((t) => (
+      <a href={`/pojem/${t.slug}`} class="term">
+        <h3>{t.title}</h3>
+        <p>{t.lead}</p>
+      </a>
+    ))}
+    <a class="btn wide" href="/slovnicek">Historie pojmů <Icon name="down" /></a>
+  </div>
+</section>

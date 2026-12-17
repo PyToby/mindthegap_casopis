@@ -1,0 +1,43 @@
+---
+import Base from '../layouts/Base.astro';
+import FeaturedArticle from '../components/FeaturedArticle.astro';
+import ArticleTimeline from '../components/ArticleTimeline.astro';
+import { getArticles } from '../lib/content';
+import { fmtDate } from '../lib/dates';
+import { getCommon } from '../lib/page';
+
+const common = await getCommon();
+const user = Astro.locals.user;
+const from = Astro.url.searchParams.get('from') ?? '';
+const to = Astro.url.searchParams.get('to') ?? '';
+let list = await getArticles();
+if (from) list = list.filter((a) => a.date >= from);
+if (to) list = list.filter((a) => a.date.slice(0, 10) <= to);
+const reversedIssues = [...common.issues].reverse();
+---
+<Base title="Archiv" common={common} user={user}>
+  <div class="narrow" data-cat="">
+    <h1>Archiv</h1>
+    <div class="links">
+      <a href="/ankety">Archiv anket</a>
+      <a href="/slovnicek">Slovníček</a>
+      {reversedIssues.map((x) => <a href={`/vydani/${x.number}`}>{x.title} · {fmtDate(x.id)}</a>)}
+    </div>
+    <form class="filter" method="get">
+      <label>Od<input name="from" type="date" value={from} /></label>
+      <label>Do<input name="to" type="date" value={to} /></label>
+      <button class="btn" type="submit">Filtrovat</button>
+      <button class="btn" type="button" data-do="reset">Vše</button>
+    </form>
+    <div id="results">
+      {list.length > 0 ? (
+        <>
+          <FeaturedArticle article={list[0]} sections={common.sections} />
+          <ArticleTimeline list={list.slice(1)} sections={common.sections} today={common.today} />
+        </>
+      ) : (
+        <p class="empty">Nic jsme nenašli. Zkus jiné zadání.</p>
+      )}
+    </div>
+  </div>
+</Base>

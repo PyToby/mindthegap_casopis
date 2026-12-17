@@ -1,0 +1,27 @@
+---
+import type { ArticleView, SectionView } from '../lib/content';
+import { fmtDate, weekdayCs } from '../lib/dates';
+import ArticleCard from './ArticleCard.astro';
+
+const { list, sections, today, home = false } = Astro.props as {
+  list: ArticleView[];
+  sections: SectionView[];
+  today: string;
+  home?: boolean;
+};
+let lastDay = '';
+const rows = list.map((a, i) => {
+  const d = a.date.slice(0, 10);
+  const header = d !== lastDay ? { day: d, text: `${d === today ? 'Dnes' : weekdayCs(d)} &nbsp;/&nbsp; ${fmtDate(d)}` } : null;
+  lastDay = d;
+  return { a, header, i };
+});
+---
+{rows.map(({ a, header, i }) => (
+  <>
+    {header && <div class="day" set:html={header.text} />}
+    <ArticleCard article={a} sections={sections} />
+    {home && i === 0 && <div id="mobileGloss"></div>}
+    {home && i === 2 && <div id="mobilePoll"></div>}
+  </>
+))}

@@ -1,0 +1,16 @@
+---
+const paths: Record<string, string> = {
+  search: '<circle cx="10" cy="10" r="7.5"/><path d="m16 16 6 6"/>',
+  mail: '<rect x="2" y="4" width="20" height="16"/><path d="m2 5 10 8L22 5"/>',
+  user: '<circle cx="12" cy="7" r="4"/><path d="M4 22v-3c0-7 16-7 16 0v3"/>',
+  book: '<path d="M12 6Q7 3 2 4v15q5-1 10 2 5-3 10-2V4q-5-1-10 2v15"/>',
+  graph: '<path d="M3 20V10h4v10zm7 0V4h4v16zm7 0V7h4v13z" fill="currentColor" stroke="none"/>',
+  menu: '<path d="M1 5h22M1 12h22M1 19h22"/>',
+  up: '<path d="M3 21 21 3M3 3h18v18"/>',
+  down: '<path d="M12 2v20M4 14l8 8 8-8"/>',
+  chev: '<path d="m4 8 8 8 8-8"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><path d="M12 5v8l5 2"/>',
+};
+const { name, class: extra = '' } = Astro.props;
+---
+<svg aria-hidden="true" class={`i ${name} ${extra}`.trim()} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" set:html={paths[name] ?? ''} />

@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.astro/
+.env
+uploads/
+*.log
+.DS_Store
+.freebuff
+.vscode

@@ -1,0 +1,279 @@
+---
+import Base from '../layouts/Base.astro';
+import { getAdminData } from '../lib/content';
+import { fmtDate } from '../lib/dates';
+import { getCommon } from '../lib/page';
+
+const { tab: rawTab = 'article' } = Astro.props as { tab?: string };
+const tabs: Record<string, string> = {
+  article: 'Články',
+  author: 'Autoři',
+  term: 'Pojmy',
+  poll: 'Ankety',
+};
+const tab = Object.hasOwn(tabs, rawTab) ? rawTab : 'article';
+const common = await getCommon();
+const user = Astro.locals.user;
+const isAdmin = !!user?.isAdmin;
+const data = isAdmin ? await getAdminData() : null;
+const editParam = Astro.url.searchParams.get('edit') ?? '';
+const nowIso = common.now;
+
+type ArticleEdit = {
+  slug: string;
+  title: string;
+  cat: string;
+  author: string;
+  date: string;
+  lead: string;
+  body: string;
+  sourceNote: string;
+  draft: boolean;
+  coverDesc: string;
+  issueNumber: number | null;
+};
+type TermEdit = { slug: string; title: string; date: string; area: string; lead: string; example: string };
+type PollEdit = { week: string; title: string; start: string; end: string; options: string[] };
+
+let articleEdit: ArticleEdit | null = null;
+let authorEdit: string | null = null;
+let termEdit: TermEdit | null = null;
+let pollEdit: PollEdit | null = null;
+
+if (isAdmin && data) {
+  if (tab === 'article' && editParam) {
+    const a = data.articles.find((x) => x.slug === editParam);
+    if (a) {
+      articleEdit = {
+        slug: a.slug,
+        title: a.title,
+        cat: a.cat,
+        author: a.author,
+        date: a.date,
+        lead: a.lead,
+        body: a.blocks
+          .filter((b) => b.kind === 'paragraph' || b.kind === 'heading' || b.kind === 'quote')
+          .map((b) => (b.kind === 'heading' ? `## ${b.text}` : b.kind === 'quote' ? `!${b.text}` : b.text))
+          .join('\n'),
+        sourceNote: a.sourceNote ?? '',
+        draft: a.draft,
+        coverDesc: a.coverDesc,
+        issueNumber: a.issueNumber,
+      };
+    }
+  }
+  if (tab === 'author' && editParam) {
+    const name = decodeURIComponent(editParam);
+    if (data.authors.includes(name)) authorEdit = name;
+  }
+  if (tab === 'term' && editParam) {
+    const t = data.terms.find((x) => x.slug === editParam);
+    if (t) termEdit = { slug: t.slug, title: t.title, date: t.date, area: t.area, lead: t.lead, example: t.example };
+  }
+  if (tab === 'poll' && editParam) {
+    const p = data.polls.find((x) => x.week === editParam);
+    if (p) pollEdit = { week: p.week, title: p.title, start: p.start, end: p.end, options: p.options.map((o) => o.text) };
+  }
+}
+
+const defaultPollStart = `${common.week}T00:00`;
+const nextWeek = (() => {
+  const d = new Date(common.week + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + 7);
+  return d.toISOString().slice(0, 10);
+})();
+const defaultPollEnd = `${nextWeek}T23:59`;
+---
+<Base title="Redakce" common={common} user={user}>
+  {!isAdmin ? (
+    <div class="narrow">
+      <h1>Redakce</h1>
+      <p>Vstup je vyhrazený oprávněným redaktorům.</p>
+      {!user && <a class="btn blue" href="/prihlasit">Přihlásit se</a>}
+    </div>
+  ) : (
+    <div class="narrow">
+      <h1>Redakce</h1>
+      <div class="links">
+        {Object.entries(tabs).map(([k, n]) => <a href={`/redakce/${k}`}>{n}</a>)}
+      </div>
+      <h2>{editParam ? 'Upravit záznam' : 'Nový záznam'}</h2>
+      <form class="form" method="post" action="/api/admin/save" enctype="multipart/form-data">
+        <input type="hidden" name="type" value={tab} />
+
+        {tab === 'article' && (
+          <>
+            {articleEdit && <input type="hidden" name="editSlug" value={articleEdit.slug} />}
+            <label>
+              Název
+              <input name="title" type="text" value={articleEdit?.title ?? ''} required maxlength="180" />
+            </label>
+            <label>
+              Rubrika
+              <select name="cat">
+                {common.sections.map((s) => (
+                  <option value={s.key} selected={articleEdit?.cat === s.key}>{s.name}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Autor
+              <select name="author">
+                {[...new Set(['Redakce', ...data!.authors, ...(articleEdit ? [articleEdit.author] : [])])].map((a) => (
+                  <option value={a} selected={articleEdit?.author === a}>{a}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Datum a čas vydání v Praze
+              <input name="date" type="datetime-local" value={articleEdit?.date ?? nowIso} required />
+            </label>
+            <label>
+              Vydání (číslo)
+              <select name="issue">
+                <option value="" selected={articleEdit?.issueNumber == null}>— bez vydání —</option>
+                {data!.issues.map((i) => (
+                  <option value={i.number} selected={articleEdit?.issueNumber === i.number}>{i.title} · {i.number}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Perex
+              <textarea name="lead" required>{articleEdit?.lead ?? ''}</textarea>
+            </label>
+            <label>
+              Text · každý odstavec na vlastní řádek, ## mezititulek, ! důležitá věta
+              <textarea name="body">{articleEdit?.body ?? ''}</textarea>
+            </label>
+            <label>
+              Poznámka ke zdrojům
+              <input name="sources" type="text" value={articleEdit?.sourceNote ?? ''} />
+            </label>
+            <label>
+              Fotografie JPG, PNG nebo WebP do 2 MB
+              <input name="photo" type="file" accept="image/jpeg,image/png,image/webp" />
+            </label>
+            <label>
+              Popis fotografie
+              <input name="alt" type="text" value={articleEdit?.coverDesc ?? ''} />
+            </label>
+            <label>
+              <input type="checkbox" name="draft" checked={articleEdit?.draft ?? false} />Ponechat jako koncept
+            </label>
+          </>
+        )}
+
+        {tab === 'author' && (
+          <>
+            {authorEdit && <input type="hidden" name="editName" value={authorEdit} />}
+            <label>
+              Jméno autora
+              <input name="name" type="text" value={authorEdit ?? ''} required maxlength="120" />
+            </label>
+          </>
+        )}
+
+        {tab === 'term' && (
+          <>
+            {termEdit && <input type="hidden" name="editSlug" value={termEdit.slug} />}
+            <label>
+              Název
+              <input name="title" type="text" value={termEdit?.title ?? ''} required maxlength="160" />
+            </label>
+            <label>
+              Datum zveřejnění
+              <input name="date" type="date" value={termEdit?.date ?? common.today} required />
+            </label>
+            <label>
+              Oblast
+              <input name="area" type="text" value={termEdit?.area ?? ''} required maxlength="80" />
+            </label>
+            <label>
+              Vysvětlení
+              <textarea name="lead" required>{termEdit?.lead ?? ''}</textarea>
+            </label>
+            <label>
+              Praktický příklad
+              <textarea name="example" required>{termEdit?.example ?? ''}</textarea>
+            </label>
+          </>
+        )}
+
+        {tab === 'poll' && (
+          <>
+            {pollEdit && <input type="hidden" name="editWeek" value={pollEdit.week} />}
+            <label>
+              Otázka
+              <input name="title" type="text" value={pollEdit?.title ?? ''} required maxlength="255" />
+            </label>
+            <label>
+              Začátek v pondělí
+              <input name="start" type="datetime-local" value={pollEdit?.start ?? defaultPollStart} required />
+            </label>
+            <label>
+              Konec ve stejném týdnu
+              <input name="end" type="datetime-local" value={pollEdit?.end ?? defaultPollEnd} required />
+            </label>
+            <label>
+              Možnosti · každá na samostatný řádek
+              <textarea name="options" required>{pollEdit?.options.join('\n') ?? ''}</textarea>
+            </label>
+          </>
+        )}
+
+
+        <button class="btn blue" type="submit">{tab === 'article' ? 'Uložit podle nastavení vydání' : 'Uložit'}</button>
+        {editParam && <a href={`/redakce/${tab}`}>Zrušit úpravy</a>}
+      </form>
+
+      {tab === 'poll' && (
+        <div class="links">
+          <a href="/api/admin/polls.csv">Exportovat anonymní CSV</a>
+          <a href="/ankety">Výsledky</a>
+        </div>
+      )}
+
+      {tab === 'article' &&
+        data!.articles.map((a) => (
+          <div class="row">
+            <span>
+              {a.title}
+              <small>{a.date} {a.draft ? '· Koncept' : a.date > nowIso ? '· Plánováno' : ''}</small>
+            </span>
+            <a href={`/redakce/article?edit=${encodeURIComponent(a.slug)}`}>Upravit</a>
+          </div>
+        ))}
+
+      {tab === 'author' &&
+        data!.authors.map((name) => (
+          <div class="row">
+            <span>{name}</span>
+            <a href={`/redakce/author?edit=${encodeURIComponent(name)}`}>Upravit</a>
+          </div>
+        ))}
+
+      {tab === 'term' &&
+        data!.terms.map((t) => (
+          <div class="row">
+            <span>
+              {t.title}
+              <small>{t.date}</small>
+            </span>
+            <a href={`/redakce/term?edit=${encodeURIComponent(t.slug)}`}>Upravit</a>
+          </div>
+        ))}
+
+      {tab === 'poll' &&
+        data!.polls.map((p) => (
+          <div class="row">
+            <span>
+              {p.title}
+              <small>{p.week} · {fmtDate(p.week)} · {p.total} hlasů</small>
+            </span>
+            <a href={`/redakce/poll?edit=${encodeURIComponent(p.week)}`}>Upravit</a>
+          </div>
+        ))}
+
+    </div>
+  )}
+</Base>

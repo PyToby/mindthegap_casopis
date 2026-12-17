@@ -1,0 +1,25 @@
+---
+import Base from '../../layouts/Base.astro';
+import PollModule from '../../components/PollModule.astro';
+import { getIssuesWithPolls } from '../../lib/content';
+import { getCommon } from '../../lib/page';
+
+const common = await getCommon();
+const user = Astro.locals.user;
+const issue = Astro.params.issue ?? '';
+const { items } = await getIssuesWithPolls(user?.id ?? null);
+const filtered = items.filter((it) => it.issue.id === issue);
+---
+<Base title="Archiv anket" common={common} user={user}>
+  <div class="narrow">
+    <h1>Archiv anket</h1>
+    <div class="pollgrid">
+      {filtered.map((item) => (
+        <div data-poll={`${item.poll.id}`}>
+          <PollModule poll={item.poll} archive week={common.week} user={user} />
+        </div>
+      ))}
+    </div>
+    {filtered.length === 0 && <p class="empty">Pro toto vydání není anketa.</p>}
+  </div>
+</Base>

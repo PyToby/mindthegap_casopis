@@ -1,0 +1,14 @@
+---
+import Base from '../layouts/Base.astro';
+import { getCommon } from '../lib/page';
+
+const common = await getCommon();
+const user = Astro.locals.user;
+Astro.response.status = 404;
+---
+<Base title="Nenalezeno" common={common} user={user}>
+  <div class="narrow">
+    <h1>Nenalezeno</h1>
+    <a class="btn" href="/">Zpět na hlavní stránku</a>
+  </div>
+</Base>

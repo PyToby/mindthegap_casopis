@@ -1,0 +1,9 @@
+---
+import AuthForm from '../../components/AuthForm.astro';
+import { getCommon } from '../../lib/page';
+
+const user = Astro.locals.user;
+if (user) return Astro.redirect('/ucet');
+const common = await getCommon();
+---
+<AuthForm mode="register" pageTitle="Založit účet" common={common} user={user} />
