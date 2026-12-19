@@ -5,6 +5,7 @@ import { and, eq, gt } from 'drizzle-orm';
 import { db } from '../db';
 import { sessions, users } from '../db/schema';
 import { env } from './env';
+import { asAdminRole, type AdminRole } from './admins';
 
 const scrypt = promisify(scryptCb) as (
   password: string | Buffer,
@@ -35,9 +36,12 @@ export type SessionUser = {
   id: string;
   email: string;
   username: string;
+  adminRole: AdminRole | null;
   isAdmin: boolean;
   subscribed: boolean;
 };
+
+export { type AdminRole };
 
 export function newRecoveryCode(): string {
   return randomBytes(18).toString('base64url');
@@ -64,6 +68,7 @@ export async function getSessionUser(cookies: AstroCookies): Promise<SessionUser
       id: users.id,
       email: users.email,
       username: users.username,
+      adminRole: users.adminRole,
       isAdmin: users.isAdmin,
     })
     .from(sessions)
@@ -72,7 +77,15 @@ export async function getSessionUser(cookies: AstroCookies): Promise<SessionUser
     .limit(1);
   const row = rows[0];
   if (!row) return null;
-  return { ...row, subscribed: false };
+  const role = asAdminRole(row.adminRole) ?? (row.isAdmin ? 'admin' : null);
+  return {
+    id: row.id,
+    email: row.email,
+    username: row.username,
+    adminRole: role,
+    isAdmin: role != null,
+    subscribed: false,
+  };
 }
 
 export async function destroySession(cookies: AstroCookies): Promise<void> {

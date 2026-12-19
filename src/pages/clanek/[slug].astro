@@ -4,6 +4,7 @@ import ArticleTimeline from '../../components/ArticleTimeline.astro';
 import { getArticles, sectionLabel } from '../../lib/content';
 import { fmtDate } from '../../lib/dates';
 import { getCommon } from '../../lib/page';
+import { renderInline } from '../../lib/richtext';
 
 const common = await getCommon();
 const user = Astro.locals.user;
@@ -15,7 +16,8 @@ const related = all
   .filter((a) => a.id !== article.id)
   .sort((a, b) => (a.cat === article.cat ? 0 : 1) - (b.cat === article.cat ? 0 : 1) || b.date.localeCompare(a.date))
   .slice(0, 3);
-const tableData = (data: unknown) => data as { caption?: string; rows?: [string, string][] } | null;
+const tableData = (data: unknown) =>
+  data as { caption?: string; header?: boolean; rows?: string[][] } | null;
 ---
 <Base title={article.title} active={article.cat} common={common} user={user}>
   <div class="progress"></div>
@@ -43,25 +45,31 @@ const tableData = (data: unknown) => data as { caption?: string; rows?: [string,
     )}
     <div class="prose">
       {article.blocks.map((b) => {
-        if (b.kind === 'quote') return <blockquote>{b.text}</blockquote>;
-        if (b.kind === 'heading') return <h2>{b.text}</h2>;
+        if (b.kind === 'quote') return <blockquote set:html={renderInline(b.text)} />;
+        if (b.kind === 'heading') return <h2 set:html={renderInline(b.text)} />;
         if (b.kind === 'table') {
           const t = tableData(b.data);
           if (!t?.rows) return null;
           return (
             <table>
-              {t.caption && <caption>{t.caption}</caption>}
+              {t.caption && <caption set:html={renderInline(t.caption)} />}
               <tbody>
                 {t.rows.map((row, idx) => (
                   <tr>
-                    {row.map((cell) => (idx === 2 ? <th>{cell}</th> : <td>{cell}</td>))}
+                    {row.map((cell) =>
+                      t.header && idx === 0 ? (
+                        <th set:html={renderInline(cell)} />
+                      ) : (
+                        <td set:html={renderInline(cell)} />
+                      ),
+                    )}
                   </tr>
                 ))}
               </tbody>
             </table>
           );
         }
-        return <p>{b.text}</p>;
+        return <p set:html={renderInline(b.text)} />;
       })}
       <div class="sources">
         <strong>Použité zdroje</strong>

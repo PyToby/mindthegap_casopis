@@ -1,6 +1,56 @@
 const $ = (s) => document.querySelector(s);
 const mq = window.matchMedia('(max-width:880px)');
 
+function syncThemeLabel() {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  const b = $('[data-theme-toggle]');
+  if (!b) return;
+  b.setAttribute('aria-pressed', String(dark));
+  b.setAttribute('aria-label', dark ? 'Přepnout světlý režim' : 'Přepnout tmavý režim');
+  b.title = b.getAttribute('aria-label');
+}
+function applyTheme(t, save) {
+  document.documentElement.dataset.theme = t;
+  if (save) {
+    try {
+      localStorage.setItem('mtg-theme', t);
+    } catch {}
+  }
+  syncThemeLabel();
+}
+applyTheme(
+  document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'),
+  false,
+);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
+  let stored = null;
+  try {
+    stored = localStorage.getItem('mtg-theme');
+  } catch {}
+  if (!stored) applyTheme(e.matches ? 'dark' : 'light', false);
+});
+
+function closePop() {
+  const p = $('#nl-pop');
+  if (!p || p.hidden) return;
+  p.hidden = true;
+  try {
+    sessionStorage.setItem('mtg-nl-dismissed', '1');
+  } catch {}
+}
+const pop = $('#nl-pop');
+if (pop) {
+  setTimeout(() => {
+    let dismissed = false;
+    try {
+      dismissed = sessionStorage.getItem('mtg-nl-dismissed') === '1';
+    } catch {}
+    if (dismissed) return;
+    pop.hidden = false;
+    pop.querySelector('input[type=email]')?.focus();
+  }, 10000);
+}
+
 function drop(v) {
   const d = $('.drop');
   if (!d) return;
@@ -50,7 +100,9 @@ window.addEventListener('scroll', progress, { passive: true });
 
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
-  if ($('.drop.open')) {
+  if ($('#nl-pop') && !$('#nl-pop').hidden) {
+    closePop();
+  } else if ($('.drop.open')) {
     drop(false);
     $('.drop button')?.focus();
   } else if ($('nav.expanded')) {
@@ -64,7 +116,10 @@ document.addEventListener('click', async (e) => {
   const action = el?.dataset.do;
   if (!e.target.closest('.drop') || e.target.closest('a')) drop(false);
   if (e.target.closest('a') && $('nav.expanded')) menu(false);
+  if (e.target.id === 'nl-pop') closePop();
   if (!action) return;
+  if (action === 'nl-close') closePop();
+  if (action === 'theme') applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark', true);
   if (action === 'menu') menu(!$('nav.expanded'));
   if (action === 'dropdown') {
     drop(!$('.drop.open') || (e.detail > 0 && matchMedia('(hover:hover)').matches && !mq.matches));

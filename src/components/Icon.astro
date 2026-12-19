@@ -10,6 +10,8 @@ const paths: Record<string, string> = {
   down: '<path d="M12 2v20M4 14l8 8 8-8"/>',
   chev: '<path d="m4 8 8 8 8-8"/>',
   clock: '<circle cx="12" cy="12" r="10"/><path d="M12 5v8l5 2"/>',
+  sun: '<circle cx="12" cy="12" r="4.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/>',
+  moon: '<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5Z"/>',
 };
 const { name, class: extra = '' } = Astro.props;
 ---

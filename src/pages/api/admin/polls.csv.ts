@@ -7,7 +7,7 @@ function csvCell(value: string): string {
 }
 
 export const GET: APIRoute = async ({ locals }) => {
-  if (!locals.user?.isAdmin) return new Response('Forbidden', { status: 403 });
+  if (!locals.user?.adminRole) return new Response('Forbidden', { status: 403 });
   const { pollRows, allOptions, counts } = await getPollCountsForCsv();
   const lines = ['Týden;Otázka;Odpověď;Hlasů'];
   for (const poll of pollRows) {

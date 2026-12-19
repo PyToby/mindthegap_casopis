@@ -35,6 +35,13 @@ const loginText = user ? 'Můj účet' : 'Přihlásit se';
     <meta name="description" content="MIND THE GAP — nezávislý český týdeník o ekonomice, firmách a technologiích." />
     <link rel="icon" href={markUrl} />
     <title>{title ? `${title} | ` : ''}MIND THE GAP</title>
+    <script is:inline>
+      try {
+        var t = localStorage.getItem('mtg-theme');
+        if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.dataset.theme = t;
+      } catch (e) {}
+    </script>
     <link rel="stylesheet" href="/css/style.css" />
   </head>
   <body>
@@ -49,9 +56,10 @@ const loginText = user ? 'Můj účet' : 'Přihlásit se';
       <div class="mast wrap">
         <a class="brand" href="/" aria-label="Mind the Gap, domů">
           <img class="mtg-symbol" src={markUrl} width="62" height="52" alt="" />
-          <span>MIND THE <b>GAP</b></span>
+          <span>MIND THE <i class="gap" aria-hidden="true">___</i> GAP</span>
         </a>
         <div class="tools">
+          <button type="button" class="theme" data-do="theme" data-theme-toggle aria-label="Přepnout tmavý režim" aria-pressed="false" title="Přepnout tmavý režim"><Icon name="sun" /><Icon name="moon" /></button>
           <a class="find" aria-label="Vyhledávání" href="/hledat"><Icon name="search" /></a>
           <a href={loginHref} class="btn login" aria-label={loginText}><Icon name="user" /><span>{loginText}</span></a>
           {!subscribed && <a href="/#odber" class="btn blue sub"><Icon name="mail" />Odebírat newsletter</a>}
@@ -108,8 +116,8 @@ const loginText = user ? 'Můj účet' : 'Přihlásit se';
         </div>
         <div class="foot">
           <a class="brand" href="/" aria-label="Mind the Gap, domů">
-            <img class="mtg-symbol" src={markUrl} width="62" height="52" alt="" />
-            <span>MIND THE <b>GAP</b></span>
+                      <img class="mtg-symbol" src={markUrl} width="62" height="52" alt="" />
+          <span>MIND THE <i class="gap" aria-hidden="true">___</i> <b>GAP</b></span>
           </a>
           <div>
             <a href="/o-nas">O nás</a>
@@ -125,6 +133,21 @@ const loginText = user ? 'Můj účet' : 'Přihlásit se';
         </div>
       </div>
     </footer>
+    {!subscribed && (
+      <div class="nl-pop" id="nl-pop" role="dialog" aria-modal="true" aria-labelledby="nl-pop-title" hidden>
+        <div class="nl-pop-box">
+          <button type="button" class="nl-pop-close" aria-label="Zavřít" data-do="nl-close">×</button>
+          <h2 id="nl-pop-title">Nechceš nic propásnout?</h2>
+          <p>Každé pondělí pošleme to nejdůležitější ze světa byznysu, ekonomiky a technologií. Přihlas se k odběru newsletteru.</p>
+          <form method="post" action="/api/newsletter">
+            <input type="hidden" name="next" value={Astro.url.pathname} />
+            <input required type="email" name="email" aria-label="E-mail pro odběr" placeholder="Tvůj e-mail" maxlength="180" />
+            <button class="btn blue" type="submit">Odebírat →</button>
+          </form>
+          <small>Beta ukládá zájem o odběr. E-maily zatím nerozesíláme.</small>
+        </div>
+      </div>
+    )}
     <div class="toast" role="status" aria-live="polite">{toast}</div>
     <script is:inline src="/js/app.js"></script>
   </body>

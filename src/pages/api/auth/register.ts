@@ -3,6 +3,7 @@ import { count, eq } from 'drizzle-orm';
 import { db } from '../../../db';
 import { newsletterSubscribers, users } from '../../../db/schema';
 import { COOKIE_SECURE, createSession, hashPassword, newRecoveryCode } from '../../../lib/auth';
+import { findGrantRole } from '../../../lib/admins';
 import { checked, field, isEmail, withQuery } from '../../../lib/forms';
 
 export const POST: APIRoute = async ({ request, cookies, redirect }) => {
@@ -22,6 +23,8 @@ export const POST: APIRoute = async ({ request, cookies, redirect }) => {
     const existing = (await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1))[0];
     if (existing) throw new Error('E-mail už má účet.');
     const total = (await db.select({ n: count() }).from(users))[0]?.n ?? 0;
+    const granted = await findGrantRole(email);
+    const role = granted ?? (total === 0 ? 'admin' : null);
     const recoveryCode = newRecoveryCode();
     const [row] = await db
       .insert(users)
@@ -30,7 +33,8 @@ export const POST: APIRoute = async ({ request, cookies, redirect }) => {
         username,
         passwordHash: await hashPassword(pass),
         recoveryCodeHash: await hashPassword(recoveryCode),
-        isAdmin: total === 0,
+        isAdmin: role != null,
+        adminRole: role,
       })
       .returning({ id: users.id });
     await db

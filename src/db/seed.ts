@@ -3,6 +3,7 @@ import path from 'node:path';
 import { eq } from 'drizzle-orm';
 import { db, pool } from './index';
 import {
+  adminGrants,
   articleBlocks,
   articleSources,
   articles,
@@ -306,6 +307,14 @@ async function main() {
       .insert(siteSettings)
       .values({ key, value })
       .onConflictDoUpdate({ target: siteSettings.key, set: { value, updatedAt: new Date() } });
+  }
+
+  // 10. Main admins by e-mail (tier 2)
+  for (const email of ['toby.radkovsky@gmail.com', 'ucet1.random@gmail.com']) {
+    await db
+      .insert(adminGrants)
+      .values({ email, role: 'admin' })
+      .onConflictDoUpdate({ target: adminGrants.email, set: { role: 'admin', updatedAt: new Date() } });
   }
 
   console.log(

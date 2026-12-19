@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { db } from '../../../db';
 import { users } from '../../../db/schema';
 import { createSession, verifyPassword } from '../../../lib/auth';
+import { asAdminRole, syncRoleFromGrant } from '../../../lib/admins';
 import { field, safeNext, withQuery } from '../../../lib/forms';
 
 export const POST: APIRoute = async ({ request, cookies, redirect }) => {
@@ -17,6 +18,7 @@ export const POST: APIRoute = async ({ request, cookies, redirect }) => {
       throw new Error('E-mail nebo heslo nesouhlasí.');
     }
     await createSession(user.id, cookies);
+    await syncRoleFromGrant(user.email, asAdminRole(user.adminRole));
     return redirect(safeNext(nextStep, '/ucet'));
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Přihlášení se nepodařilo.';

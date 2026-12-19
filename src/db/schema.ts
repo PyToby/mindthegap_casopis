@@ -26,6 +26,27 @@ export const users = pgTable('users', {
   passwordHash: varchar('password_hash', { length: 255 }).notNull(),
   recoveryCodeHash: varchar('recovery_code_hash', { length: 255 }),
   isAdmin: boolean('is_admin').notNull().default(false),
+  adminRole: varchar('admin_role', { length: 20 }),
+  ...timestamps,
+});
+
+export const adminGrants = pgTable('admin_grants', {
+  id: serial('id').primaryKey(),
+  email: varchar('email', { length: 255 }).notNull().unique(),
+  role: varchar('role', { length: 20 }).notNull(),
+  grantedById: uuid('granted_by_id').references(() => users.id, { onDelete: 'set null' }),
+  ...timestamps,
+});
+
+export const adminDrafts = pgTable('admin_drafts', {
+  id: serial('id').primaryKey(),
+  kind: varchar('kind', { length: 20 }).notNull(),
+  payload: jsonb('payload').notNull(),
+  status: varchar('status', { length: 20 }).notNull().default('pending'),
+  createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
+  createdByEmail: varchar('created_by_email', { length: 255 }).notNull().default(''),
+  reviewedById: uuid('reviewed_by_id').references(() => users.id, { onDelete: 'set null' }),
+  reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
   ...timestamps,
 });
 

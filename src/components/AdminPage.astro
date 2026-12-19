@@ -1,21 +1,43 @@
 ---
 import Base from '../layouts/Base.astro';
 import { getAdminData } from '../lib/content';
+import { getDraftsForStaff, type DraftPayload } from '../lib/adminSave';
+import { asAdminRole, listAdminGrants, roleLabel } from '../lib/admins';
 import { fmtDate } from '../lib/dates';
 import { getCommon } from '../lib/page';
 
-const { tab: rawTab = 'article' } = Astro.props as { tab?: string };
-const tabs: Record<string, string> = {
+const RECORD_TABS: Record<string, string> = {
   article: 'Články',
   author: 'Autoři',
   term: 'Pojmy',
   poll: 'Ankety',
 };
-const tab = Object.hasOwn(tabs, rawTab) ? rawTab : 'article';
+const KIND_LABELS: Record<string, string> = {
+  article: 'Článek',
+  author: 'Autor',
+  term: 'Pojem',
+  poll: 'Anketa',
+};
+const STATUS_LABELS: Record<string, string> = {
+  pending: 'Čeká na schválení',
+  published: 'Zveřejněno',
+  rejected: 'Zahozeno',
+};
+
+const { tab: rawTab = 'article' } = Astro.props as { tab?: string };
 const common = await getCommon();
 const user = Astro.locals.user;
-const isAdmin = !!user?.isAdmin;
-const data = isAdmin ? await getAdminData() : null;
+const role = asAdminRole(user?.adminRole);
+const isStaff = !!role;
+const isSuper = role === 'admin';
+
+const tabs: Record<string, string> = { ...RECORD_TABS, draft: 'Návrhy' };
+if (isSuper) tabs.admins = 'Správci';
+const tab = Object.hasOwn(tabs, rawTab) ? rawTab : 'article';
+
+const data = isStaff ? await getAdminData() : null;
+const drafts = isStaff && user ? await getDraftsForStaff({ id: user.id, adminRole: role }) : [];
+const adminData = isSuper && tab === 'admins' ? await listAdminGrants() : null;
 const editParam = Astro.url.searchParams.get('edit') ?? '';
 const nowIso = common.now;
 
@@ -28,20 +50,79 @@ type ArticleEdit = {
   lead: string;
   body: string;
   sourceNote: string;
-  draft: boolean;
   coverDesc: string;
   issueNumber: number | null;
 };
 type TermEdit = { slug: string; title: string; date: string; area: string; lead: string; example: string };
 type PollEdit = { week: string; title: string; start: string; end: string; options: string[] };
 
+const draftEdit =
+  tab === 'draft' && editParam
+    ? drafts.find(
+        (d) =>
+          String(d.id) === editParam &&
+          d.status === 'pending' &&
+          (isSuper || d.createdById === user?.id),
+      ) ?? null
+    : null;
+const draftMode = tab === 'draft' && draftEdit != null;
+const formKind = draftMode ? draftEdit!.kind : tab;
+const showForm = Object.hasOwn(RECORD_TABS, tab) || draftMode;
+const formAction = draftMode ? '/api/admin/draft' : '/api/admin/save';
+
+const draftPayload = (draftEdit?.payload ?? {}) as DraftPayload;
+const pStr = (key: string, fallback = '') => {
+  const v = draftPayload[key];
+  return typeof v === 'string' ? v : fallback;
+};
+
 let articleEdit: ArticleEdit | null = null;
 let authorEdit: string | null = null;
+let authorValue = '';
 let termEdit: TermEdit | null = null;
 let pollEdit: PollEdit | null = null;
 
-if (isAdmin && data) {
-  if (tab === 'article' && editParam) {
+if (draftMode) {
+  if (formKind === 'article') {
+    const issue = pStr('issue');
+    articleEdit = {
+      slug: pStr('editSlug'),
+      title: pStr('title'),
+      cat: pStr('cat'),
+      author: pStr('author'),
+      date: pStr('date'),
+      lead: pStr('lead'),
+      body: pStr('body'),
+      sourceNote: pStr('sources'),
+      coverDesc: pStr('alt'),
+      issueNumber: issue ? Number(issue) : null,
+    };
+  }
+  if (formKind === 'author') {
+    authorEdit = pStr('editName') || null;
+    authorValue = pStr('name');
+  }
+  if (formKind === 'term') {
+    termEdit = {
+      slug: pStr('editSlug'),
+      title: pStr('title'),
+      date: pStr('date'),
+      area: pStr('area'),
+      lead: pStr('lead'),
+      example: pStr('example'),
+    };
+  }
+  if (formKind === 'poll') {
+    pollEdit = {
+      week: pStr('editWeek'),
+      title: pStr('title'),
+      start: pStr('start'),
+      end: pStr('end'),
+      options: pStr('options') ? pStr('options').split(/\r?\n/) : [],
+    };
+  }
+} else if (isStaff && data && Object.hasOwn(RECORD_TABS, tab) && editParam) {
+  if (tab === 'article') {
     const a = data.articles.find((x) => x.slug === editParam);
     if (a) {
       articleEdit = {
@@ -52,29 +133,52 @@ if (isAdmin && data) {
         date: a.date,
         lead: a.lead,
         body: a.blocks
-          .filter((b) => b.kind === 'paragraph' || b.kind === 'heading' || b.kind === 'quote')
-          .map((b) => (b.kind === 'heading' ? `## ${b.text}` : b.kind === 'quote' ? `!${b.text}` : b.text))
+          .filter((b) => b.kind === 'paragraph' || b.kind === 'heading' || b.kind === 'quote' || b.kind === 'table')
+          .map((b) => {
+            if (b.kind === 'heading') return `## ${b.text}`;
+            if (b.kind === 'quote') return `!${b.text}`;
+            if (b.kind === 'table') {
+              const t = (b.data ?? null) as { caption?: string; header?: boolean; rows?: string[][] } | null;
+              const rows = t?.rows ?? [];
+              const lines: string[] = [];
+              if (t?.caption) lines.push(`Tabulka: ${t.caption}`);
+              rows.forEach((row, idx) => {
+                lines.push(`| ${row.join(' | ')} |`);
+                if (idx === 0 && t?.header) lines.push(`| ${row.map(() => '---').join(' | ')} |`);
+              });
+              return lines.join('\n');
+            }
+            return b.text;
+          })
           .join('\n'),
         sourceNote: a.sourceNote ?? '',
-        draft: a.draft,
         coverDesc: a.coverDesc,
         issueNumber: a.issueNumber,
       };
     }
   }
-  if (tab === 'author' && editParam) {
+  if (tab === 'author') {
     const name = decodeURIComponent(editParam);
-    if (data.authors.includes(name)) authorEdit = name;
+    if (data.authors.includes(name)) {
+      authorEdit = name;
+      authorValue = name;
+    }
   }
-  if (tab === 'term' && editParam) {
+  if (tab === 'term') {
     const t = data.terms.find((x) => x.slug === editParam);
     if (t) termEdit = { slug: t.slug, title: t.title, date: t.date, area: t.area, lead: t.lead, example: t.example };
   }
-  if (tab === 'poll' && editParam) {
+  if (tab === 'poll') {
     const p = data.polls.find((x) => x.week === editParam);
     if (p) pollEdit = { week: p.week, title: p.title, start: p.start, end: p.end, options: p.options.map((o) => o.text) };
   }
 }
+
+const draftSummary = (d: (typeof drafts)[number]) => {
+  const p = (d.payload ?? {}) as DraftPayload;
+  const pick = (key: string) => (typeof p[key] === 'string' ? (p[key] as string) : '');
+  return pick('title') || pick('name') || pick('editName') || 'Bez názvu';
+};
 
 const defaultPollStart = `${common.week}T00:00`;
 const nextWeek = (() => {
@@ -83,9 +187,16 @@ const nextWeek = (() => {
   return d.toISOString().slice(0, 10);
 })();
 const defaultPollEnd = `${nextWeek}T23:59`;
+const submitLabel = draftMode
+  ? 'Uložit návrh'
+  : !isSuper
+    ? 'Odeslat návrh'
+    : formKind === 'article'
+      ? 'Uložit podle nastavení vydání'
+      : 'Uložit';
 ---
 <Base title="Redakce" common={common} user={user}>
-  {!isAdmin ? (
+  {!isStaff ? (
     <div class="narrow">
       <h1>Redakce</h1>
       <p>Vstup je vyhrazený oprávněným redaktorům.</p>
@@ -93,138 +204,273 @@ const defaultPollEnd = `${nextWeek}T23:59`;
     </div>
   ) : (
     <div class="narrow">
-      <h1>Redakce</h1>
+      <h1>Redakce <span class="staff-role">{roleLabel(role)}</span></h1>
       <div class="links">
         {Object.entries(tabs).map(([k, n]) => <a href={`/redakce/${k}`}>{n}</a>)}
       </div>
-      <h2>{editParam ? 'Upravit záznam' : 'Nový záznam'}</h2>
-      <form class="form" method="post" action="/api/admin/save" enctype="multipart/form-data">
-        <input type="hidden" name="type" value={tab} />
 
-        {tab === 'article' && (
-          <>
-            {articleEdit && <input type="hidden" name="editSlug" value={articleEdit.slug} />}
+      {tab === 'draft' && !draftMode && (
+        <>
+          <p>
+            {isSuper
+              ? 'Návrhy od redaktorů i od ostatních hlavních adminů. Vlastní návrh musí schválit jiný hlavní admin.'
+              : 'Tady vidíš svoje návrhy. Po odeslání je zkontroluje hlavní admin a může je upravit, zveřejnit nebo zahodit.'}
+          </p>
+          {drafts.length === 0 ? (
+            <p class="empty">Zatím tu nejsou žádné návrhy.</p>
+          ) : (
+            drafts.map((d) => {
+              const mine = d.createdById === user!.id;
+              return (
+                <div class={`draft ${d.status}`}>
+                  <div class="draft-head">
+                    <span class="draft-kind">{KIND_LABELS[d.kind] ?? d.kind}</span>
+                    <span class={`status ${d.status}`}>{STATUS_LABELS[d.status] ?? d.status}</span>
+                  </div>
+                  <strong>{draftSummary(d)}</strong>
+                  <small>{d.createdByEmail} · {fmtDate(d.createdAt.toISOString().slice(0, 10))}</small>
+                  {d.status === 'pending' && (
+                    <div class="draft-actions">
+                      {(isSuper || mine) && (
+                        <a class="btn" href={`/redakce/draft?edit=${d.id}`}>Upravit</a>
+                      )}
+                      {isSuper && !mine && (
+                        <form method="post" action="/api/admin/draft">
+                          <input type="hidden" name="draftId" value={d.id} />
+                          <input type="hidden" name="action" value="publish" />
+                          <button class="btn blue" type="submit">Publikovat</button>
+                        </form>
+                      )}
+                      {isSuper && mine && <small>Ke zveřejnění musí návrh schválit jiný hlavní admin.</small>}
+                      {isSuper && (
+                        <form method="post" action="/api/admin/draft">
+                          <input type="hidden" name="draftId" value={d.id} />
+                          <input type="hidden" name="action" value="reject" />
+                          <button class="btn" type="submit">Smazat návrh</button>
+                        </form>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </>
+      )}
+
+      {tab === 'admins' && isSuper && adminData && (
+        <>
+          <p>Zadej e-mail a roli. Když se s tímto e-mailem někdo zaregistruje nebo přihlásí, dostane zvolená práva.</p>
+          <form class="form" method="post" action="/api/admin/admins">
+            <input type="hidden" name="action" value="add" />
             <label>
-              Název
-              <input name="title" type="text" value={articleEdit?.title ?? ''} required maxlength="180" />
+              E-mail
+              <input name="email" type="email" required />
             </label>
             <label>
-              Rubrika
-              <select name="cat">
-                {common.sections.map((s) => (
-                  <option value={s.key} selected={articleEdit?.cat === s.key}>{s.name}</option>
-                ))}
+              Role
+              <select name="role">
+                <option value="editor">Redaktor (jen Redakce a Návrhy)</option>
+                <option value="admin">Hlavní admin (schvaluje a zveřejňuje)</option>
               </select>
             </label>
-            <label>
-              Autor
-              <select name="author">
-                {[...new Set(['Redakce', ...data!.authors, ...(articleEdit ? [articleEdit.author] : [])])].map((a) => (
-                  <option value={a} selected={articleEdit?.author === a}>{a}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Datum a čas vydání v Praze
-              <input name="date" type="datetime-local" value={articleEdit?.date ?? nowIso} required />
-            </label>
-            <label>
-              Vydání (číslo)
-              <select name="issue">
-                <option value="" selected={articleEdit?.issueNumber == null}>— bez vydání —</option>
-                {data!.issues.map((i) => (
-                  <option value={i.number} selected={articleEdit?.issueNumber === i.number}>{i.title} · {i.number}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Perex
-              <textarea name="lead" required>{articleEdit?.lead ?? ''}</textarea>
-            </label>
-            <label>
-              Text · každý odstavec na vlastní řádek, ## mezititulek, ! důležitá věta
-              <textarea name="body">{articleEdit?.body ?? ''}</textarea>
-            </label>
-            <label>
-              Poznámka ke zdrojům
-              <input name="sources" type="text" value={articleEdit?.sourceNote ?? ''} />
-            </label>
-            <label>
-              Fotografie JPG, PNG nebo WebP do 2 MB
-              <input name="photo" type="file" accept="image/jpeg,image/png,image/webp" />
-            </label>
-            <label>
-              Popis fotografie
-              <input name="alt" type="text" value={articleEdit?.coverDesc ?? ''} />
-            </label>
-            <label>
-              <input type="checkbox" name="draft" checked={articleEdit?.draft ?? false} />Ponechat jako koncept
-            </label>
-          </>
-        )}
+            <button class="btn blue" type="submit">Uložit roli</button>
+          </form>
+          <h2>Přidělené e-maily</h2>
+          {adminData.grants.length === 0 ? (
+            <p class="empty">Zatím žádné.</p>
+          ) : (
+            adminData.grants.map((g) => (
+              <div class="row">
+                <span>
+                  {g.email}
+                  <small>
+                    {roleLabel(g.role)} ·{' '}
+                    {adminData.staff.some((s) => s.email === g.email) ? 'účet existuje' : 'čeká na registraci'}
+                  </small>
+                </span>
+                {g.email !== user!.email.toLowerCase() && (
+                  <form method="post" action="/api/admin/admins">
+                    <input type="hidden" name="action" value="remove" />
+                    <input type="hidden" name="email" value={g.email} />
+                    <button type="submit">Odebrat</button>
+                  </form>
+                )}
+              </div>
+            ))
+          )}
+          <h2>Účty se správcovskou rolí</h2>
+          {adminData.staff.length === 0 ? (
+            <p class="empty">Zatím žádné.</p>
+          ) : (
+            adminData.staff.map((s) => (
+              <div class="row">
+                <span>
+                  {s.email}
+                  <small>{roleLabel(s.adminRole)} · {s.username}</small>
+                </span>
+              </div>
+            ))
+          )}
+        </>
+      )}
 
-        {tab === 'author' && (
-          <>
-            {authorEdit && <input type="hidden" name="editName" value={authorEdit} />}
-            <label>
-              Jméno autora
-              <input name="name" type="text" value={authorEdit ?? ''} required maxlength="120" />
-            </label>
-          </>
-        )}
+      {showForm && (
+        <>
+          <h2>{draftMode ? 'Upravit návrh' : editParam && Object.hasOwn(RECORD_TABS, tab) ? 'Upravit záznam' : 'Nový záznam'}</h2>
+          {!isSuper && !draftMode && (
+            <div class="notice">Změny od redaktora nejdou rovnou na web. Uloží se jako návrh a hlavní admin je musí schválit.</div>
+          )}
+          <form class="form" method="post" action={formAction} enctype="multipart/form-data">
+            <input type="hidden" name="type" value={formKind} />
+            {draftMode && (
+              <>
+                <input type="hidden" name="draftId" value={draftEdit!.id} />
+                <input type="hidden" name="action" value="save" />
+              </>
+            )}
 
-        {tab === 'term' && (
-          <>
-            {termEdit && <input type="hidden" name="editSlug" value={termEdit.slug} />}
-            <label>
-              Název
-              <input name="title" type="text" value={termEdit?.title ?? ''} required maxlength="160" />
-            </label>
-            <label>
-              Datum zveřejnění
-              <input name="date" type="date" value={termEdit?.date ?? common.today} required />
-            </label>
-            <label>
-              Oblast
-              <input name="area" type="text" value={termEdit?.area ?? ''} required maxlength="80" />
-            </label>
-            <label>
-              Vysvětlení
-              <textarea name="lead" required>{termEdit?.lead ?? ''}</textarea>
-            </label>
-            <label>
-              Praktický příklad
-              <textarea name="example" required>{termEdit?.example ?? ''}</textarea>
-            </label>
-          </>
-        )}
+            {formKind === 'article' && (
+              <>
+                {articleEdit?.slug && <input type="hidden" name="editSlug" value={articleEdit.slug} />}
+                <label>
+                  Název
+                  <input name="title" type="text" value={articleEdit?.title ?? ''} required maxlength="180" />
+                </label>
+                <label>
+                  Rubrika
+                  <select name="cat">
+                    {common.sections.map((s) => (
+                      <option value={s.key} selected={articleEdit?.cat === s.key}>{s.name}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Autor
+                  <select name="author">
+                    {[...new Set(['Redakce', ...data!.authors, ...(articleEdit?.author ? [articleEdit.author] : [])])].map((a) => (
+                      <option value={a} selected={articleEdit?.author === a}>{a}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Datum a čas vydání v Praze
+                  <input name="date" type="datetime-local" value={articleEdit?.date ?? nowIso} required />
+                </label>
+                <label>
+                  Vydání (číslo)
+                  <select name="issue">
+                    <option value="" selected={articleEdit?.issueNumber == null}>— bez vydání —</option>
+                    {data!.issues.map((i) => (
+                      <option value={i.number} selected={articleEdit?.issueNumber === i.number}>{i.title} · {i.number}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Perex
+                  <textarea name="lead" required>{articleEdit?.lead ?? ''}</textarea>
+                </label>
+                <label>
+                  Text · každý odstavec na vlastní řádek, ## mezititulek, ! důležitá věta, **tučně**, *kurzíva*, __podtržení__, [text](adresa), tabulka | buňka | buňka |, popisek: Tabulka: Název
+                  <textarea name="body">{articleEdit?.body ?? ''}</textarea>
+                </label>
+                <label>
+                  Poznámka ke zdrojům
+                  <input name="sources" type="text" value={articleEdit?.sourceNote ?? ''} />
+                </label>
+                <label>
+                  Fotografie JPG, PNG nebo WebP do 2 MB
+                  <input name="photo" type="file" accept="image/jpeg,image/png,image/webp" />
+                </label>
+                <label>
+                  Popis fotografie
+                  <input name="alt" type="text" value={articleEdit?.coverDesc ?? ''} />
+                </label>
+              </>
+            )}
 
-        {tab === 'poll' && (
-          <>
-            {pollEdit && <input type="hidden" name="editWeek" value={pollEdit.week} />}
-            <label>
-              Otázka
-              <input name="title" type="text" value={pollEdit?.title ?? ''} required maxlength="255" />
-            </label>
-            <label>
-              Začátek v pondělí
-              <input name="start" type="datetime-local" value={pollEdit?.start ?? defaultPollStart} required />
-            </label>
-            <label>
-              Konec ve stejném týdnu
-              <input name="end" type="datetime-local" value={pollEdit?.end ?? defaultPollEnd} required />
-            </label>
-            <label>
-              Možnosti · každá na samostatný řádek
-              <textarea name="options" required>{pollEdit?.options.join('\n') ?? ''}</textarea>
-            </label>
-          </>
-        )}
+            {formKind === 'author' && (
+              <>
+                {authorEdit && <input type="hidden" name="editName" value={authorEdit} />}
+                <label>
+                  Jméno autora
+                  <input name="name" type="text" value={authorValue} required maxlength="120" />
+                </label>
+              </>
+            )}
 
+            {formKind === 'term' && (
+              <>
+                {termEdit?.slug && <input type="hidden" name="editSlug" value={termEdit.slug} />}
+                <label>
+                  Název
+                  <input name="title" type="text" value={termEdit?.title ?? ''} required maxlength="160" />
+                </label>
+                <label>
+                  Datum zveřejnění
+                  <input name="date" type="date" value={termEdit?.date ?? common.today} required />
+                </label>
+                <label>
+                  Oblast
+                  <input name="area" type="text" value={termEdit?.area ?? ''} required maxlength="80" />
+                </label>
+                <label>
+                  Vysvětlení
+                  <textarea name="lead" required>{termEdit?.lead ?? ''}</textarea>
+                </label>
+                <label>
+                  Praktický příklad
+                  <textarea name="example" required>{termEdit?.example ?? ''}</textarea>
+                </label>
+              </>
+            )}
 
-        <button class="btn blue" type="submit">{tab === 'article' ? 'Uložit podle nastavení vydání' : 'Uložit'}</button>
-        {editParam && <a href={`/redakce/${tab}`}>Zrušit úpravy</a>}
-      </form>
+            {formKind === 'poll' && (
+              <>
+                {pollEdit?.week && <input type="hidden" name="editWeek" value={pollEdit.week} />}
+                <label>
+                  Otázka
+                  <input name="title" type="text" value={pollEdit?.title ?? ''} required maxlength="255" />
+                </label>
+                <label>
+                  Začátek v pondělí
+                  <input name="start" type="datetime-local" value={pollEdit?.start || defaultPollStart} required />
+                </label>
+                <label>
+                  Konec ve stejném týdnu
+                  <input name="end" type="datetime-local" value={pollEdit?.end || defaultPollEnd} required />
+                </label>
+                <label>
+                  Možnosti · každá na samostatný řádek
+                  <textarea name="options" required>{pollEdit?.options.join('\n') ?? ''}</textarea>
+                </label>
+              </>
+            )}
+
+            <button class="btn blue" type="submit">{submitLabel}</button>
+            {draftMode ? (
+              <a href="/redakce/draft">Zrušit úpravy</a>
+            ) : (
+              editParam && Object.hasOwn(RECORD_TABS, tab) && <a href={`/redakce/${tab}`}>Zrušit úpravy</a>
+            )}
+          </form>
+
+          {draftMode && isSuper && draftEdit!.createdById !== user!.id && (
+            <div class="draft-actions">
+              <form method="post" action="/api/admin/draft">
+                <input type="hidden" name="draftId" value={draftEdit!.id} />
+                <input type="hidden" name="action" value="publish" />
+                <button class="btn blue" type="submit">Publikovat</button>
+              </form>
+              <form method="post" action="/api/admin/draft">
+                <input type="hidden" name="draftId" value={draftEdit!.id} />
+                <input type="hidden" name="action" value="reject" />
+                <button class="btn" type="submit">Smazat návrh</button>
+              </form>
+            </div>
+          )}
+        </>
+      )}
 
       {tab === 'poll' && (
         <div class="links">
@@ -240,7 +486,7 @@ const defaultPollEnd = `${nextWeek}T23:59`;
               {a.title}
               <small>{a.date} {a.draft ? '· Koncept' : a.date > nowIso ? '· Plánováno' : ''}</small>
             </span>
-            <a href={`/redakce/article?edit=${encodeURIComponent(a.slug)}`}>Upravit</a>
+            <a href={`/redakce/article?edit=${encodeURIComponent(a.slug)}`}>{isSuper ? 'Upravit' : 'Navrhnout úpravu'}</a>
           </div>
         ))}
 
@@ -273,7 +519,6 @@ const defaultPollEnd = `${nextWeek}T23:59`;
             <a href={`/redakce/poll?edit=${encodeURIComponent(p.week)}`}>Upravit</a>
           </div>
         ))}
-
     </div>
   )}
 </Base>
