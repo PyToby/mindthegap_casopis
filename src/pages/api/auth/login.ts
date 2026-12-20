@@ -2,7 +2,7 @@ import type { APIRoute } from 'astro';
 import { eq } from 'drizzle-orm';
 import { db } from '../../../db';
 import { users } from '../../../db/schema';
-import { createSession, verifyPassword } from '../../../lib/auth';
+import { createSession, linkNewsletter, verifyPassword } from '../../../lib/auth';
 import { asAdminRole, syncRoleFromGrant } from '../../../lib/admins';
 import { field, safeNext, withQuery } from '../../../lib/forms';
 
@@ -18,6 +18,7 @@ export const POST: APIRoute = async ({ request, cookies, redirect }) => {
       throw new Error('E-mail nebo heslo nesouhlasí.');
     }
     await createSession(user.id, cookies);
+    await linkNewsletter(user.email, user.id);
     await syncRoleFromGrant(user.email, asAdminRole(user.adminRole));
     return redirect(safeNext(nextStep, '/ucet'));
   } catch (err) {

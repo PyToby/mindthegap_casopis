@@ -3,7 +3,7 @@ import { promisify } from 'node:util';
 import type { AstroCookies } from 'astro';
 import { and, eq, gt } from 'drizzle-orm';
 import { db } from '../db';
-import { sessions, users } from '../db/schema';
+import { newsletterSubscribers, sessions, users } from '../db/schema';
 import { env } from './env';
 import { asAdminRole, type AdminRole } from './admins';
 
@@ -86,6 +86,13 @@ export async function getSessionUser(cookies: AstroCookies): Promise<SessionUser
     isAdmin: role != null,
     subscribed: false,
   };
+}
+
+export async function linkNewsletter(email: string, userId: string): Promise<void> {
+  await db
+    .update(newsletterSubscribers)
+    .set({ userId, updatedAt: new Date() })
+    .where(eq(newsletterSubscribers.email, email.toLowerCase()));
 }
 
 export async function destroySession(cookies: AstroCookies): Promise<void> {

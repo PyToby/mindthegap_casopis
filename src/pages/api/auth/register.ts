@@ -40,7 +40,10 @@ export const POST: APIRoute = async ({ request, cookies, redirect }) => {
     await db
       .insert(newsletterSubscribers)
       .values({ email, userId: row.id, isActive: false })
-      .onConflictDoNothing({ target: newsletterSubscribers.email });
+      .onConflictDoUpdate({
+        target: newsletterSubscribers.email,
+        set: { userId: row.id, updatedAt: new Date() },
+      });
     await createSession(row.id, cookies);
     cookies.set('mtg_recovery', recoveryCode, {
       httpOnly: true,

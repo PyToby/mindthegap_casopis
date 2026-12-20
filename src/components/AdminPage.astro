@@ -1,5 +1,6 @@
 ---
 import Base from '../layouts/Base.astro';
+import Icon from './Icon.astro';
 import { getAdminData } from '../lib/content';
 import { getDraftsForStaff, type DraftPayload } from '../lib/adminSave';
 import { asAdminRole, listAdminGrants, roleLabel } from '../lib/admins';
@@ -24,7 +25,7 @@ const STATUS_LABELS: Record<string, string> = {
   rejected: 'Zahozeno',
 };
 
-const { tab: rawTab = 'article' } = Astro.props as { tab?: string };
+const { tab: rawTab } = Astro.props as { tab?: string };
 const common = await getCommon();
 const user = Astro.locals.user;
 const role = asAdminRole(user?.adminRole);
@@ -33,7 +34,8 @@ const isSuper = role === 'admin';
 
 const tabs: Record<string, string> = { ...RECORD_TABS, draft: 'Návrhy' };
 if (isSuper) tabs.admins = 'Správci';
-const tab = Object.hasOwn(tabs, rawTab) ? rawTab : 'article';
+const defaultTab = isSuper ? 'draft' : 'article';
+const tab = rawTab && Object.hasOwn(tabs, rawTab) ? rawTab : defaultTab;
 
 const data = isStaff ? await getAdminData() : null;
 const drafts = isStaff && user ? await getDraftsForStaff({ id: user.id, adminRole: role }) : [];
@@ -203,60 +205,79 @@ const submitLabel = draftMode
       {!user && <a class="btn blue" href="/prihlasit">Přihlásit se</a>}
     </div>
   ) : (
-    <div class="narrow">
+    <div class="staff">
       <h1>Redakce <span class="staff-role">{roleLabel(role)}</span></h1>
-      <div class="links">
-        {Object.entries(tabs).map(([k, n]) => <a href={`/redakce/${k}`}>{n}</a>)}
-      </div>
+      <div class="staff-layout">
+        <details class="staff-side">
+          <summary>Možnosti redakce <Icon name="chev" /></summary>
+          <div class="staff-nav">
+            <p class="staff-nav-label">Přehled</p>
+            <a href="/redakce/draft" aria-current={tab === 'draft' ? 'page' : undefined}>
+              {isSuper ? 'Všechny návrhy' : 'Moje návrhy'}
+            </a>
+            {isSuper && (
+              <a href="/redakce/admins" aria-current={tab === 'admins' ? 'page' : undefined}>Správci</a>
+            )}
+            <p class="staff-nav-label">Vytvořit</p>
+            <a href="/redakce/article" aria-current={tab === 'article' ? 'page' : undefined}>Nový článek</a>
+            <a href="/redakce/author" aria-current={tab === 'author' ? 'page' : undefined}>Nový autor</a>
+            <a href="/redakce/term" aria-current={tab === 'term' ? 'page' : undefined}>Nový pojem</a>
+            <a href="/redakce/poll" aria-current={tab === 'poll' ? 'page' : undefined}>Nová anketa</a>
+          </div>
+        </details>
 
-      {tab === 'draft' && !draftMode && (
-        <>
-          <p>
-            {isSuper
-              ? 'Návrhy od redaktorů i od ostatních hlavních adminů. Vlastní návrh musí schválit jiný hlavní admin.'
-              : 'Tady vidíš svoje návrhy. Po odeslání je zkontroluje hlavní admin a může je upravit, zveřejnit nebo zahodit.'}
-          </p>
-          {drafts.length === 0 ? (
-            <p class="empty">Zatím tu nejsou žádné návrhy.</p>
-          ) : (
-            drafts.map((d) => {
-              const mine = d.createdById === user!.id;
-              return (
-                <div class={`draft ${d.status}`}>
-                  <div class="draft-head">
-                    <span class="draft-kind">{KIND_LABELS[d.kind] ?? d.kind}</span>
-                    <span class={`status ${d.status}`}>{STATUS_LABELS[d.status] ?? d.status}</span>
-                  </div>
-                  <strong>{draftSummary(d)}</strong>
-                  <small>{d.createdByEmail} · {fmtDate(d.createdAt.toISOString().slice(0, 10))}</small>
-                  {d.status === 'pending' && (
-                    <div class="draft-actions">
-                      {(isSuper || mine) && (
-                        <a class="btn" href={`/redakce/draft?edit=${d.id}`}>Upravit</a>
-                      )}
-                      {isSuper && !mine && (
-                        <form method="post" action="/api/admin/draft">
-                          <input type="hidden" name="draftId" value={d.id} />
-                          <input type="hidden" name="action" value="publish" />
-                          <button class="btn blue" type="submit">Publikovat</button>
-                        </form>
-                      )}
-                      {isSuper && mine && <small>Ke zveřejnění musí návrh schválit jiný hlavní admin.</small>}
-                      {isSuper && (
-                        <form method="post" action="/api/admin/draft">
-                          <input type="hidden" name="draftId" value={d.id} />
-                          <input type="hidden" name="action" value="reject" />
-                          <button class="btn" type="submit">Smazat návrh</button>
-                        </form>
-                      )}
-                    </div>
-                  )}
+        <div class="staff-main">
+          {tab === 'draft' && !draftMode && (
+            <>
+              <h2>Návrhy</h2>
+              <p>
+                {isSuper
+                  ? 'Návrhy od redaktorů i od ostatních hlavních adminů. Vlastní návrh musí schválit jiný hlavní admin.'
+                  : 'Tady vidíš svoje návrhy. Po odeslání je zkontroluje hlavní admin a může je upravit, zveřejnit nebo zahodit.'}
+              </p>
+              {drafts.length === 0 ? (
+                <p class="empty">Zatím tu nejsou žádné návrhy. Nový obsah vytvoříš v nabídce Možnosti redakce.</p>
+              ) : (
+                <div class="draft-list">
+                  {drafts.map((d) => {
+                    const mine = d.createdById === user!.id;
+                    return (
+                      <div class={`draft ${d.status}`}>
+                        <div class="draft-head">
+                          <span class="draft-kind">{KIND_LABELS[d.kind] ?? d.kind}</span>
+                          <span class={`status ${d.status}`}>{STATUS_LABELS[d.status] ?? d.status}</span>
+                        </div>
+                        <strong>{draftSummary(d)}</strong>
+                        <small>{d.createdByEmail} · {fmtDate(d.createdAt.toISOString().slice(0, 10))}</small>
+                        {d.status === 'pending' && (
+                          <div class="draft-actions">
+                            {(isSuper || mine) && (
+                              <a class="btn" href={`/redakce/draft?edit=${d.id}`}>Upravit</a>
+                            )}
+                            {isSuper && !mine && (
+                              <form method="post" action="/api/admin/draft">
+                                <input type="hidden" name="draftId" value={d.id} />
+                                <input type="hidden" name="action" value="publish" />
+                                <button class="btn blue" type="submit">Publikovat</button>
+                              </form>
+                            )}
+                            {isSuper && mine && <small>Ke zveřejnění musí návrh schválit jiný hlavní admin.</small>}
+                            {isSuper && (
+                              <form method="post" action="/api/admin/draft">
+                                <input type="hidden" name="draftId" value={d.id} />
+                                <input type="hidden" name="action" value="reject" />
+                                <button class="btn" type="submit">Smazat návrh</button>
+                              </form>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
-              );
-            })
+              )}
+            </>
           )}
-        </>
-      )}
 
       {tab === 'admins' && isSuper && adminData && (
         <>
@@ -370,10 +391,21 @@ const submitLabel = draftMode
                   Perex
                   <textarea name="lead" required>{articleEdit?.lead ?? ''}</textarea>
                 </label>
-                <label>
-                  Text · každý odstavec na vlastní řádek, ## mezititulek, ! důležitá věta, **tučně**, *kurzíva*, __podtržení__, [text](adresa), tabulka | buňka | buňka |, popisek: Tabulka: Název
-                  <textarea name="body">{articleEdit?.body ?? ''}</textarea>
-                </label>
+                <div class="editor-field">
+                  <div class="editor-field-head">
+                    <label for="article-body">Text článku</label>
+                    <button type="button" class="btn doc-open" data-doc-open>
+                      <Icon name="expand" /> Otevřít celý editor
+                    </button>
+                  </div>
+                  <textarea id="article-body" name="body" class="doc-source" spellcheck="false">{articleEdit?.body ?? ''}</textarea>
+                  <p class="editor-field-hint">Otevři celý editor a piš jako v dokumentu. Tlačítka upraví zvýrazněný text, tabulka se vkládá i upravuje vizuálně.</p>
+                  <details class="fmt-help">
+                    <summary>Zápis formátování ručně</summary>
+                    <p>Každý odstavec na vlastní řádek, ## mezititulek, ! důležitá věta, **tučně**, *kurzíva*, __podtržení__, [text](adresa). Tabulka: řádky | buňka | buňka | a popisek na samostatném řádku Tabulka: Název.</p>
+                    <p>Klávesy: Ctrl+B tučně, Ctrl+I kurzíva, Ctrl+U podtržení, Ctrl+K odkaz, Ctrl+\ zruší formátování. Na macOS použij Command místo Ctrl. Enter začne nový odstavec stylem Text bez formátování. Tlačítko B, I nebo U bez zvýraznění přepne další psaní. Ctrl+Z vrátí zpět, Ctrl+Shift+Z nebo Ctrl+Y vrátí vpřed.</p>
+                  </details>
+                </div>
                 <label>
                   Poznámka ke zdrojům
                   <input name="sources" type="text" value={articleEdit?.sourceNote ?? ''} />
@@ -455,6 +487,79 @@ const submitLabel = draftMode
             )}
           </form>
 
+          {formKind === 'article' && (
+            <div class="doc-editor" id="doc-editor" role="dialog" aria-modal="true" aria-label="Editor článku" hidden>
+              <div class="doc-chrome">
+                <header class="doc-bar">
+                  <button type="button" class="doc-back" data-doc-close aria-label="Zpět do formuláře">
+                    <Icon name="arrowleft" /> <span>Zpět do formuláře</span>
+                  </button>
+                  <div class="doc-title">
+                    <span class="doc-eyebrow">Redakce · Editor článku</span>
+                    <strong data-doc-title>Bez názvu</strong>
+                  </div>
+                  <div class="doc-bar-right">
+                    <span class="doc-count" data-doc-count>0 slov</span>
+                    <button type="button" class="btn blue doc-done" data-doc-close>
+                      <Icon name="check" /> Hotovo
+                    </button>
+                  </div>
+                </header>
+                <div class="doc-tools" role="toolbar" aria-label="Formátování textu">
+                  <div class="doc-group" role="group" aria-label="Styl odstavce">
+                    <button type="button" class="doc-tool doc-block" data-block="p" aria-pressed="true">Text</button>
+                    <button type="button" class="doc-tool doc-block" data-block="h2" aria-pressed="false">Mezititulek</button>
+                    <button type="button" class="doc-tool doc-block" data-block="blockquote" aria-pressed="false">Citace</button>
+                  </div>
+                  <span class="doc-sep" aria-hidden="true"></span>
+                  <div class="doc-group" role="group" aria-label="Formát písma">
+                    <button type="button" class="doc-tool doc-glyph" data-cmd="bold" aria-pressed="false" aria-label="Tučně" title="Tučně (Ctrl+B)"><span class="g-b">B</span></button>
+                    <button type="button" class="doc-tool doc-glyph" data-cmd="italic" aria-pressed="false" aria-label="Kurzíva" title="Kurzíva (Ctrl+I)"><span class="g-i">I</span></button>
+                    <button type="button" class="doc-tool doc-glyph" data-cmd="underline" aria-pressed="false" aria-label="Podtržení" title="Podtržení (Ctrl+U)"><span class="g-u">U</span></button>
+                  </div>
+                  <span class="doc-sep" aria-hidden="true"></span>
+                  <div class="doc-group" role="group" aria-label="Odkaz, formát a tabulka">
+                    <div class="doc-pop-wrap">
+                      <button type="button" class="doc-tool" data-doc-link aria-haspopup="dialog" aria-expanded="false" aria-label="Odkaz" title="Vložit odkaz"><Icon name="link" /><span>Odkaz</span></button>
+                      <div class="doc-pop link-pop" role="dialog" aria-label="Odkaz" hidden data-linkpop>
+                        <label class="doc-pop-label" for="doc-link-url">Adresa odkazu</label>
+                        <input id="doc-link-url" class="doc-pop-input" type="text" inputmode="url" placeholder="https://example.com" autocomplete="off" spellcheck="false" data-link-url />
+                        <p class="doc-pop-msg" data-link-msg hidden></p>
+                        <div class="doc-pop-actions">
+                          <button type="button" class="btn blue doc-pop-btn" data-link-apply>Vložit odkaz</button>
+                          <button type="button" class="btn doc-pop-btn" data-link-remove hidden>Odebrat odkaz</button>
+                        </div>
+                      </div>
+                    </div>
+                    <button type="button" class="doc-tool" data-cmd="removeFormat" aria-label="Odstranit formátování" title="Odstranit formátování"><Icon name="clear" /></button>
+                    <div class="doc-pop-wrap">
+                      <button type="button" class="doc-tool" data-doc-table aria-haspopup="dialog" aria-expanded="false" aria-label="Vložit tabulku" title="Vložit tabulku"><Icon name="table" /><span>Tabulka</span><Icon name="chev" /></button>
+                      <div class="doc-pop tbl-pop" role="dialog" aria-label="Vložit tabulku" hidden data-tblpop>
+                        <p class="doc-pop-label">Vložit tabulku</p>
+                        <div class="tbl-grid" data-tbl-grid role="group" aria-label="Velikost tabulky"></div>
+                        <p class="doc-pop-note" data-tbl-label>3 × 3 buňky</p>
+                        <p class="doc-pop-hint">Klikni na políčko. Popisek upravíš přímo nad tabulkou, řádky a sloupce v liště tabulky.</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="doc-tablebar" data-tablebar hidden>
+                  <span class="doc-tb-label">Tabulka</span>
+                  <span class="doc-tb-size" data-tbl-size>1 × 1</span>
+                  <button type="button" class="doc-chip" data-tbl="header" aria-pressed="false">Záhlaví</button>
+                  <button type="button" class="doc-chip" data-tbl="row+"><Icon name="plus" /> Řádek</button>
+                  <button type="button" class="doc-chip" data-tbl="col+"><Icon name="plus" /> Sloupec</button>
+                  <button type="button" class="doc-chip" data-tbl="row-"><Icon name="minus" /> Řádek</button>
+                  <button type="button" class="doc-chip" data-tbl="col-"><Icon name="minus" /> Sloupec</button>
+                  <button type="button" class="doc-chip doc-chip-danger" data-tbl="del"><Icon name="trash" /> Smazat tabulku</button>
+                </div>
+              </div>
+              <div class="doc-scroll">
+                <div class="doc-sheet doc-body" data-doc contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Text článku" data-placeholder="Začni psát text článku…" data-empty="1"></div>
+              </div>
+            </div>
+          )}
+
           {draftMode && isSuper && draftEdit!.createdById !== user!.id && (
             <div class="draft-actions">
               <form method="post" action="/api/admin/draft">
@@ -519,6 +624,8 @@ const submitLabel = draftMode
             <a href={`/redakce/poll?edit=${encodeURIComponent(p.week)}`}>Upravit</a>
           </div>
         ))}
+        </div>
+      </div>
     </div>
   )}
 </Base>

@@ -5,10 +5,14 @@ import { COOKIE_SECURE } from '../../lib/auth';
 import { field, isEmail, safeNext, withQuery } from '../../lib/forms';
 
 export const POST: APIRoute = async ({ request, cookies, redirect }) => {
+  const json = request.headers.get('x-requested-with') === 'fetch';
   const fd = await request.formData();
   const next = safeNext(field(fd, 'next'), '/');
   const email = field(fd, 'email').toLowerCase();
-  if (!isEmail(email)) return redirect(withQuery(next, 'error', 'Zadej platný e-mail.', '#odber'));
+  if (!isEmail(email)) {
+    if (json) return new Response(JSON.stringify({ error: 'Zadej platný e-mail.' }), { status: 400, headers: { 'content-type': 'application/json' } });
+    return redirect(withQuery(next, 'error', 'Zadej platný e-mail.', '#odber'));
+  }
   await db
     .insert(newsletterSubscribers)
     .values({ email, isActive: true })
@@ -17,5 +21,6 @@ export const POST: APIRoute = async ({ request, cookies, redirect }) => {
       set: { isActive: true, updatedAt: new Date() },
     });
   cookies.set('mtg_nl', '1', { path: '/', sameSite: 'lax', maxAge: 60 * 60 * 24 * 365, secure: COOKIE_SECURE });
+  if (json) return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'content-type': 'application/json' } });
   return redirect(withQuery(next, 'newsletter', 'ok', '#odber'));
 };
