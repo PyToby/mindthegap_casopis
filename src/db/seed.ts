@@ -1,7 +1,7 @@
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { eq } from 'drizzle-orm';
-import { db, pool } from './index';
+import { db, closeDb } from './index';
 import {
   adminGrants,
   articleBlocks,
@@ -19,7 +19,7 @@ import {
   terms,
 } from './schema';
 import { pragueLocalToDate, monday, midnight, isoDay, DAY_MS, pragueToday } from '../lib/dates';
-import { UPLOAD_DIR } from '../lib/uploads';
+import { uploadDir } from '../lib/uploads';
 
 type RawArticle = {
   id: string;
@@ -86,6 +86,7 @@ async function main() {
   const contentPath = path.join(process.cwd(), 'seed-data', 'content.json');
   const content: Content = JSON.parse(await readFile(contentPath, 'utf-8'));
 
+  const UPLOAD_DIR = uploadDir();
   await mkdir(UPLOAD_DIR, { recursive: true });
 
   const existingSetting = await db
@@ -95,7 +96,7 @@ async function main() {
     .limit(1);
   if (existingSetting.length > 0) {
     console.log('Seed already applied. Skipping.');
-    await pool.end();
+    await closeDb();
     return;
   }
 
@@ -322,11 +323,11 @@ async function main() {
       `${content.baseArticles.length} articles, ${issueCount} issues, ${content.terms.length} terms, ${content.qBank.length} poll templates. ` +
       `Current week starts ${monday(new Date().toISOString().slice(0, 10))}.`,
   );
-  await pool.end();
+  await closeDb();
 }
 
 main().catch(async (err) => {
   console.error(err);
-  await pool.end();
+  await closeDb();
   process.exit(1);
 });

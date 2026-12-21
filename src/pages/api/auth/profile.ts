@@ -2,7 +2,7 @@ import type { APIRoute } from 'astro';
 import { eq, or } from 'drizzle-orm';
 import { db } from '../../../db';
 import { newsletterSubscribers, users } from '../../../db/schema';
-import { COOKIE_SECURE } from '../../../lib/auth';
+import { cookieSecure } from '../../../lib/auth';
 import { checked, field, withQuery } from '../../../lib/forms';
 
 export const POST: APIRoute = async ({ request, locals, cookies, redirect }) => {
@@ -21,7 +21,7 @@ export const POST: APIRoute = async ({ request, locals, cookies, redirect }) => 
           target: newsletterSubscribers.email,
           set: { userId: user.id, isActive: true, updatedAt: new Date() },
         });
-      cookies.set('mtg_nl', '1', { path: '/', sameSite: 'lax', maxAge: 60 * 60 * 24 * 365, secure: COOKIE_SECURE });
+      cookies.set('mtg_nl', '1', { path: '/', sameSite: 'lax', maxAge: 60 * 60 * 24 * 365, secure: cookieSecure() });
     } else {
       await db
         .delete(newsletterSubscribers)

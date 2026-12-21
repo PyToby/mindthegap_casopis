@@ -15,7 +15,9 @@ const scrypt = promisify(scryptCb) as (
 
 export const SESSION_COOKIE = 'mtg_session';
 const SESSION_DAYS = 30;
-export const COOKIE_SECURE = import.meta.env.PROD && env('COOKIE_SECURE') !== 'false';
+export function cookieSecure(): boolean {
+  return import.meta.env.PROD && env('COOKIE_SECURE') !== 'false';
+}
 
 export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16).toString('hex');
@@ -55,7 +57,7 @@ export async function createSession(userId: string, cookies: AstroCookies): Prom
     httpOnly: true,
     sameSite: 'lax',
     path: '/',
-    secure: COOKIE_SECURE,
+    secure: cookieSecure(),
     expires: expiresAt,
   });
 }

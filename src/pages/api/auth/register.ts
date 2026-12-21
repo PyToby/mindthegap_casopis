@@ -2,7 +2,7 @@ import type { APIRoute } from 'astro';
 import { count, eq } from 'drizzle-orm';
 import { db } from '../../../db';
 import { newsletterSubscribers, users } from '../../../db/schema';
-import { COOKIE_SECURE, createSession, hashPassword, newRecoveryCode } from '../../../lib/auth';
+import { cookieSecure, createSession, hashPassword, newRecoveryCode } from '../../../lib/auth';
 import { findGrantRole } from '../../../lib/admins';
 import { checked, field, isEmail, withQuery } from '../../../lib/forms';
 
@@ -50,7 +50,7 @@ export const POST: APIRoute = async ({ request, cookies, redirect }) => {
       sameSite: 'lax',
       path: '/',
       maxAge: 120,
-      secure: COOKIE_SECURE,
+      secure: cookieSecure(),
     });
     return redirect('/ucet');
   } catch (err) {

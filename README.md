@@ -1,14 +1,16 @@
 # MIND THE GAP
 
-One Astro app (SSR, Node standalone adapter) with Supabase PostgreSQL and Drizzle ORM.
+One Astro app (SSR) with Supabase PostgreSQL and Drizzle ORM. It builds with the Node standalone adapter (`@astrojs/node`) or with the Cloudflare Workers adapter (`@astrojs/cloudflare`).
 
 ## Stack
 
-- Astro `output: 'server'`, adapter `@astrojs/node` in `standalone` mode
+- Astro `output: 'server'`
+- Node build: adapter `@astrojs/node` in `standalone` mode
+- Cloudflare build: adapter `@astrojs/cloudflare` (dynamic Workers)
 - TypeScript
 - PostgreSQL (Supabase in testing), driver `pg`
 - Drizzle ORM, SQL migrations in `drizzle/`
-- Uploaded images are saved to the directory in `UPLOAD_DIR` and served from `/uploads/...`
+- Uploaded images are saved to the directory in `UPLOAD_DIR` and served from `/uploads/...` (Node only; Cloudflare Workers has no writable disk)
 
 ## Connect Supabase
 
@@ -52,16 +54,54 @@ The first registered user becomes an admin and can open `/redakce`.
 | Variable | Meaning |
 | --- | --- |
 | `DATABASE_URL` | Supabase (or any PostgreSQL) connection string |
-| `UPLOAD_DIR` | Directory for uploaded images, default `./uploads`; use a persistent volume in production |
+| `UPLOAD_DIR` | Directory for uploaded images, default `./uploads`; use a persistent volume in production (Node only) |
 | `COOKIE_SECURE` | Set `false` for local HTTP dev; omit or `true` behind HTTPS in production |
 | `PORT` / `HOST` | Server listen options (default `4321` / `0.0.0.0`) |
-| `DATABASE_POOL_MAX` | Max Postgres pool connections (default `10`) |
+| `DATABASE_POOL_MAX` | Max Postgres pool connections on Node (default `10`) |
+
+The app reads variables through `getEnv()` from `astro/env/runtime` (see `src/lib/env.ts`). The adapter sets this getter:
+
+- Node: reads `process.env`, with `.env` loaded by `dotenv`.
+- Cloudflare: reads Worker **variables and secrets** from the `cloudflare:workers` env object.
+
+Because of this, values in your local `.env` file or in GitHub/Cloudflare **build** settings are not available at runtime on Cloudflare. Set runtime values on the Worker too.
+
+## Cloudflare Workers
+
+1. Add the runtime secret to the Worker (this is not a build variable and is not in Git):
+
+   ```bash
+   npx wrangler secret put DATABASE_URL
+   ```
+
+   You can also set it in the Cloudflare dashboard: **Workers & Pages → your Worker → Settings → Variables and Secrets**. Add it as a secret, not as a build variable.
+   Use the Supabase **Session pooler** connection string (or a Cloudflare Hyperdrive connection string).
+2. Build and deploy with the Cloudflare adapter:
+
+   ```bash
+   npm run deploy:cf
+   ```
+
+   On Cloudflare Workers Builds set the build command to `npm run build:cf` (or set `DEPLOY_TARGET=cloudflare` for the build).
+3. For local Cloudflare development, put runtime variables in `.dev.vars` (gitignored):
+
+   ```
+   DATABASE_URL=postgresql://...
+   ```
+
+Limits on Cloudflare Workers:
+
+- **Database:** sockets cannot be shared between requests. `src/db/index.ts` opens one `pg` Client per request on Cloudflare and closes it when the response finishes. On Node it keeps one shared pool.
+- **Uploads:** Workers have no writable disk. `src/lib/uploads.ts` rejects image uploads on Cloudflare. Move uploads to Cloudflare R2 or Supabase Storage before using the admin photo form there.
+- **Astro sessions:** disabled in `astro.config.mjs` (`session: false`) because login sessions are stored in PostgreSQL, so no Cloudflare KV binding is needed.
 
 ## Scripts
 
 - `npm run dev` – dev server on http://localhost:4321
-- `npm run build` – production build to `dist/`
-- `npm start` – run the built standalone server (`node ./dist/server/entry.mjs`)
+- `npm run build` – Node production build to `dist/`
+- `npm run build:cf` – Cloudflare Workers build to `dist/`
+- `npm run deploy:cf` – Cloudflare build and `wrangler deploy`
+- `npm start` – run the built standalone Node server (`node ./dist/server/entry.mjs`)
 - `npm run check` – Astro + TypeScript check
 - `npm run db:generate` – generate a migration after a schema change
 - `npm run db:migrate` – apply migrations

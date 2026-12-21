@@ -6,6 +6,17 @@ const isCloudflare = process.env.DEPLOY_TARGET === 'cloudflare';
 
 export default defineConfig({
   output: 'server',
-  adapter: isCloudflare ? cloudflare() : node({ mode: 'standalone' }),
+  // The site does not use astro:assets image transforms, so passthrough avoids
+  // an extra Cloudflare Images binding.
+  adapter: isCloudflare ? cloudflare({ imageService: 'passthrough' }) : node({ mode: 'standalone' }),
+  // Sessions live in PostgreSQL (see src/lib/auth.ts), so Astro's optional
+  // Cloudflare KV session bindings are not needed.
+  session: false,
   ...(isCloudflare ? {} : { server: { host: true, port: 4321 } }),
+  vite: {
+    define: {
+      // Build-time switch so runtime code can pick the Node or Cloudflare path.
+      __IS_CLOUDFLARE__: JSON.stringify(isCloudflare),
+    },
+  },
 });

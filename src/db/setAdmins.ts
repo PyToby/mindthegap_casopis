@@ -1,5 +1,5 @@
 import { eq, isNull, and, or } from 'drizzle-orm';
-import { db, pool } from './index';
+import { db, closeDb } from './index';
 import { adminGrants, users } from './schema';
 
 const MAIN_ADMINS = ['toby.radkovsky@gmail.com', 'ucet1.random@gmail.com'];
@@ -29,11 +29,11 @@ async function main() {
   const grants = await db.select({ email: adminGrants.email, role: adminGrants.role }).from(adminGrants);
   console.log('Admin accounts:', rows);
   console.log('Admin e-mail grants:', grants);
-  await pool.end();
+  await closeDb();
 }
 
 main().catch(async (err) => {
   console.error(err);
-  await pool.end();
+  await closeDb();
   process.exit(1);
 });

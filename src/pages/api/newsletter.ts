@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { db } from '../../db';
 import { newsletterSubscribers } from '../../db/schema';
-import { COOKIE_SECURE } from '../../lib/auth';
+import { cookieSecure } from '../../lib/auth';
 import { field, isEmail, safeNext, withQuery } from '../../lib/forms';
 
 export const POST: APIRoute = async ({ request, cookies, redirect }) => {
@@ -20,7 +20,7 @@ export const POST: APIRoute = async ({ request, cookies, redirect }) => {
       target: newsletterSubscribers.email,
       set: { isActive: true, updatedAt: new Date() },
     });
-  cookies.set('mtg_nl', '1', { path: '/', sameSite: 'lax', maxAge: 60 * 60 * 24 * 365, secure: COOKIE_SECURE });
+  cookies.set('mtg_nl', '1', { path: '/', sameSite: 'lax', maxAge: 60 * 60 * 24 * 365, secure: cookieSecure() });
   if (json) return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'content-type': 'application/json' } });
   return redirect(withQuery(next, 'newsletter', 'ok', '#odber'));
 };

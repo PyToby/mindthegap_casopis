@@ -1,6 +1,6 @@
 {
-  "name": "mindthegap-test",
+  "name": "mindthegap-casopis",
   "compatibility_date": "2026-12-20",
   "compatibility_flags": ["nodejs_compat"],
-  "observability": { "enabled": true }
+  "observability": { "enabled": true } 
 }
