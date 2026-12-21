@@ -347,3 +347,15 @@ html.doc-lock,html.doc-lock body{overflow:hidden}
   .doc-tbl th,.doc-tbl td{padding:7px 8px}
   .doc-chip-danger{margin-left:0}
 }
+
+/* Author links and clickable cards */
+.entry,.feature{position:relative}
+.entry-link,.feature-link{color:inherit}
+.entry-link::after,.feature-link::after{content:"";position:absolute;inset:0;z-index:1}
+.entry-link:hover,.feature-link:hover,.entry-link:focus-visible,.feature-link:focus-visible{color:inherit}
+.author-link{position:relative;z-index:2;color:inherit;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+.by .author-link,.entry .author-link,.feature .author-link{color:inherit}
+.by .author-link:hover{color:var(--blue)}
+.entry .author-link:hover{color:var(--blue)}
+.feature .author-link:hover{color:var(--paper);opacity:.75}
+.entry h3 .entry-link{text-decoration:none}

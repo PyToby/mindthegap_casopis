@@ -1,10 +1,10 @@
-import { getIssues, getSections, getSettings, type IssueView, type SectionView } from './content';
+import { getIssues, getSections, type IssueView, type SectionView } from './content';
 import { monday, pragueNowIso, pragueToday } from './dates';
+import { SITE_MARK_URL } from './staticContent';
 
 export type Common = {
   sections: SectionView[];
   sectionMap: Record<string, SectionView>;
-  settings: Record<string, string>;
   issues: IssueView[];
   latestIssue: IssueView;
   markUrl: string;
@@ -14,19 +14,15 @@ export type Common = {
 };
 
 export async function getCommon(): Promise<Common> {
-  const [sectionList, settings, issueList] = await Promise.all([
-    getSections(),
-    getSettings(),
-    getIssues(),
-  ]);
+  const sectionList = getSections();
+  const issueList = await getIssues();
   const today = pragueToday();
   return {
     sections: sectionList,
     sectionMap: Object.fromEntries(sectionList.map((s) => [s.key, s])),
-    settings,
     issues: issueList,
     latestIssue: issueList[issueList.length - 1],
-    markUrl: settings.mark_url || '/favicon.svg',
+    markUrl: SITE_MARK_URL,
     today,
     week: monday(today),
     now: pragueNowIso(),

@@ -79,30 +79,14 @@ export const images = pgTable('images', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
-export const sections = pgTable('sections', {
-  id: serial('id').primaryKey(),
-  key: varchar('key', { length: 40 }).notNull().unique(),
-  name: varchar('name', { length: 120 }).notNull(),
-  description: text('description').notNull().default(''),
-  isSpecial: boolean('is_special').notNull().default(false),
-  sortOrder: integer('sort_order').notNull().default(0),
-});
-
 export const authors = pgTable('authors', {
   id: serial('id').primaryKey(),
   name: varchar('name', { length: 120 }).notNull().unique(),
   bio: text('bio'),
-  userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+  userId: uuid('user_id')
+    .references(() => users.id, { onDelete: 'set null' })
+    .unique(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-});
-
-export const issues = pgTable('issues', {
-  id: serial('id').primaryKey(),
-  date: date('date', { mode: 'string' }).notNull().unique(),
-  number: integer('number').notNull().unique(),
-  title: varchar('title', { length: 120 }).notNull(),
-  lead: text('lead'),
-  ...timestamps,
 });
 
 export const sources = pgTable('sources', {
@@ -117,13 +101,11 @@ export const articles = pgTable('articles', {
   slug: varchar('slug', { length: 140 }).notNull().unique(),
   title: varchar('title', { length: 180 }).notNull(),
   lead: text('lead').notNull(),
-  sectionId: integer('section_id')
-    .notNull()
-    .references(() => sections.id, { onDelete: 'restrict' }),
+  sectionKey: varchar('section_key', { length: 40 }).notNull(),
   authorId: integer('author_id')
     .notNull()
     .references(() => authors.id, { onDelete: 'restrict' }),
-  issueId: integer('issue_id').references(() => issues.id, { onDelete: 'set null' }),
+  issueNumber: integer('issue_number'),
   publishedAt: timestamp('published_at', { withTimezone: true }).notNull(),
   isDraft: boolean('is_draft').notNull().default(false),
   isDemo: boolean('is_demo').notNull().default(false),
@@ -175,27 +157,6 @@ export const terms = pgTable('terms', {
   ...timestamps,
 });
 
-export const pollTemplates = pgTable('poll_templates', {
-  id: serial('id').primaryKey(),
-  question: varchar('question', { length: 255 }).notNull(),
-  isActive: boolean('is_active').notNull().default(true),
-  sortOrder: integer('sort_order').notNull().default(0),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-});
-
-export const pollTemplateOptions = pgTable(
-  'poll_template_options',
-  {
-    id: serial('id').primaryKey(),
-    templateId: integer('template_id')
-      .notNull()
-      .references(() => pollTemplates.id, { onDelete: 'cascade' }),
-    position: integer('position').notNull(),
-    text: varchar('text', { length: 120 }).notNull(),
-  },
-  (t) => [uniqueIndex('uq_poll_template_option_position').on(t.templateId, t.position)],
-);
-
 export const polls = pgTable(
   'polls',
   {
@@ -205,7 +166,6 @@ export const polls = pgTable(
     startAt: timestamp('start_at', { withTimezone: true }).notNull(),
     endAt: timestamp('end_at', { withTimezone: true }).notNull(),
     isAuto: boolean('is_auto').notNull().default(false),
-    templateId: integer('template_id').references(() => pollTemplates.id, { onDelete: 'set null' }),
     createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
     ...timestamps,
   },
@@ -243,17 +203,3 @@ export const pollVotes = pgTable(
   (t) => [uniqueIndex('uq_poll_vote_one_per_user').on(t.pollId, t.userId)],
 );
 
-export const pages = pgTable('pages', {
-  id: serial('id').primaryKey(),
-  slug: varchar('slug', { length: 80 }).notNull().unique(),
-  title: varchar('title', { length: 180 }).notNull(),
-  body: text('body').notNull().default(''),
-  isPublished: boolean('is_published').notNull().default(true),
-  ...timestamps,
-});
-
-export const siteSettings = pgTable('site_settings', {
-  key: varchar('key', { length: 80 }).primaryKey(),
-  value: text('value').notNull(),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-});

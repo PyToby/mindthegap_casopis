@@ -1,0 +1,30 @@
+---
+import Base from '../../layouts/Base.astro';
+import FeaturedArticle from '../../components/FeaturedArticle.astro';
+import ArticleTimeline from '../../components/ArticleTimeline.astro';
+import { getArticles, getAuthor } from '../../lib/content';
+import { getCommon } from '../../lib/page';
+
+const common = await getCommon();
+const user = Astro.locals.user;
+const id = Number(Astro.params.id ?? '');
+const author = Number.isInteger(id) ? await getAuthor(id) : null;
+if (!author) return Astro.redirect('/404');
+const list = (await getArticles()).filter((a) => a.authorId === author.id);
+---
+<Base title={`Autor ${author.name}`} common={common} user={user}>
+  <div class="narrow" data-cat="">
+    <h1>{author.name}</h1>
+    <p class="lead">Všechny články autora {author.name}.</p>
+    <div id="results">
+      {list.length > 0 ? (
+        <>
+          <FeaturedArticle article={list[0]} sections={common.sections} />
+          <ArticleTimeline list={list.slice(1)} sections={common.sections} today={common.today} />
+        </>
+      ) : (
+        <p class="empty">Zatím žádné články.</p>
+      )}
+    </div>
+  </div>
+</Base>

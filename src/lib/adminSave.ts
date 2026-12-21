@@ -7,19 +7,20 @@ import {
   articles,
   authors,
   images,
-  issues,
   pollOptions,
   polls,
   pollVotes,
-  sections,
   terms,
+  users,
 } from '../db/schema';
 import { asAdminRole, type AdminRole } from './admins';
+import { findIssueByNumber } from './content';
+import { SECTIONS } from './staticContent';
 import { monday, pragueLocalToDate } from './dates';
 import { field } from './forms';
 import { saveUploadedImage } from './uploads';
 
-export const ADMIN_KINDS = ['article', 'author', 'term', 'poll'] as const;
+export const ADMIN_KINDS = ['article', 'term', 'poll'] as const;
 export type AdminKind = (typeof ADMIN_KINDS)[number];
 
 export type DraftPayload = Record<string, unknown>;
@@ -108,6 +109,7 @@ export async function collectPayload(
   kind: string,
   fd: FormData,
   fallbackCoverId: number | null = null,
+  authorUserId = '',
 ): Promise<DraftPayload> {
   if (kind === 'article') {
     const editSlug = field(fd, 'editSlug');
@@ -134,7 +136,7 @@ export async function collectPayload(
       title: field(fd, 'title'),
       lead: field(fd, 'lead'),
       cat: field(fd, 'cat'),
-      author: field(fd, 'author'),
+      authorUserId,
       date: field(fd, 'date'),
       issue: field(fd, 'issue'),
       body: field(fd, 'body'),
@@ -142,9 +144,6 @@ export async function collectPayload(
       alt: field(fd, 'alt'),
       coverId,
     };
-  }
-  if (kind === 'author') {
-    return { editName: field(fd, 'editName'), name: field(fd, 'name') };
   }
   if (kind === 'term') {
     return {
@@ -170,9 +169,41 @@ export async function collectPayload(
 
 export function isEditPayload(kind: string, payload: DraftPayload): boolean {
   if (kind === 'article' || kind === 'term') return !!str(payload, 'editSlug');
-  if (kind === 'author') return !!str(payload, 'editName');
   if (kind === 'poll') return !!str(payload, 'editWeek');
   return false;
+}
+
+async function resolveAuthorId(accountField: string, existing: { authorId: number } | undefined): Promise<number> {
+  if (accountField.startsWith('u:')) {
+    const userId = accountField.slice(2);
+    const user = (await db.select().from(users).where(eq(users.id, userId)).limit(1))[0];
+    if (!user) throw new Error('Vybraný účet autora neexistuje.');
+    if (!user.adminRole && !user.isAdmin) throw new Error('Autor musí být účet redakce.');
+    const name = user.username.slice(0, 120);
+    const byUser = (await db.select().from(authors).where(eq(authors.userId, user.id)).limit(1))[0];
+    if (byUser) {
+      if (byUser.name !== name) await db.update(authors).set({ name }).where(eq(authors.id, byUser.id));
+      return byUser.id;
+    }
+    const byName = (await db.select().from(authors).where(eq(authors.name, name)).limit(1))[0];
+    if (byName) {
+      if (byName.userId) throw new Error('Jméno účtu už používá jiný autor.');
+      await db.update(authors).set({ userId: user.id }).where(eq(authors.id, byName.id));
+      return byName.id;
+    }
+    const [created] = await db.insert(authors).values({ name, userId: user.id }).returning({ id: authors.id });
+    return created.id;
+  }
+  if (accountField.startsWith('a:')) {
+    const id = Number(accountField.slice(2));
+    const row = Number.isInteger(id)
+      ? (await db.select().from(authors).where(eq(authors.id, id)).limit(1))[0]
+      : undefined;
+    if (!row) throw new Error('Vybraný autor neexistuje.');
+    if (!existing || existing.authorId !== row.id) throw new Error('Vyber autora z účtů redakce.');
+    return row.id;
+  }
+  throw new Error('Vyber autora.');
 }
 
 async function applyArticle(payload: DraftPayload) {
@@ -185,7 +216,7 @@ async function applyArticle(payload: DraftPayload) {
   const title = str(payload, 'title');
   const lead = str(payload, 'lead');
   const cat = str(payload, 'cat');
-  const authorName = str(payload, 'author');
+  const authorAccount = str(payload, 'authorUserId') ? `u:${str(payload, 'authorUserId')}` : str(payload, 'authorAccount');
   const date = str(payload, 'date');
   const issueNumber = str(payload, 'issue');
   const bodyText = str(payload, 'body');
@@ -193,28 +224,24 @@ async function applyArticle(payload: DraftPayload) {
   if (!lead) throw new Error('Zadej perex.');
   if (!date) throw new Error('Zadej datum a čas vydání.');
 
-  const section = (await db.select().from(sections).where(eq(sections.key, cat)).limit(1))[0];
-  if (!section) throw new Error('Vyber rubriku.');
+  if (!SECTIONS.some((s) => s.key === cat)) throw new Error('Vyber rubriku.');
 
-  let author = authorName
-    ? (await db.select().from(authors).where(eq(authors.name, authorName)).limit(1))[0]
-    : undefined;
-  if (!author) {
-    const [created] = await db
-      .insert(authors)
-      .values({ name: authorName || 'Redakce' })
-      .onConflictDoNothing({ target: authors.name })
-      .returning();
-    author =
-      created ?? (await db.select().from(authors).where(eq(authors.name, authorName || 'Redakce')).limit(1))[0];
+  let authorId: number;
+  if (existing) {
+    authorId = existing.authorId;
+  } else if (authorAccount.startsWith('u:')) {
+    authorId = await resolveAuthorId(authorAccount, undefined);
+  } else {
+    throw new Error('Autor musí být účet redakce.');
   }
 
-  let issueId: number | null = existing?.issueId ?? null;
+  let issueValue: number | null = existing?.issueNumber ?? null;
   if (issueNumber) {
-    const issueRow = (await db.select().from(issues).where(eq(issues.number, Number(issueNumber))).limit(1))[0];
-    issueId = issueRow?.id ?? null;
+    const n = Number(issueNumber);
+    const issue = Number.isInteger(n) ? await findIssueByNumber(n) : null;
+    issueValue = issue?.number ?? null;
   } else if (editSlug) {
-    issueId = null;
+    issueValue = null;
   }
 
   const coverId =
@@ -223,9 +250,9 @@ async function applyArticle(payload: DraftPayload) {
   const values = {
     title,
     lead,
-    sectionId: section.id,
-    authorId: author!.id,
-    issueId,
+    sectionKey: cat,
+    authorId,
+    issueNumber: issueValue,
     publishedAt: pragueLocalToDate(date),
     isDraft: false,
     coverId,
@@ -257,20 +284,6 @@ async function applyArticle(payload: DraftPayload) {
       })),
     );
   }
-}
-
-async function applyAuthor(payload: DraftPayload) {
-  const editName = str(payload, 'editName');
-  const name = str(payload, 'name');
-  if (!name || name.length > 120) throw new Error('Zadej jméno autora.');
-  if (editName) {
-    const existing = (await db.select().from(authors).where(eq(authors.name, editName)).limit(1))[0];
-    if (existing) {
-      await db.update(authors).set({ name }).where(eq(authors.id, existing.id));
-      return;
-    }
-  }
-  await db.insert(authors).values({ name }).onConflictDoNothing({ target: authors.name });
 }
 
 async function applyTerm(payload: DraftPayload) {
@@ -372,9 +385,6 @@ export async function applyPayload(kind: string, payload: DraftPayload): Promise
     case 'article':
       await applyArticle(payload);
       break;
-    case 'author':
-      await applyAuthor(payload);
-      break;
     case 'term':
       await applyTerm(payload);
       break;
@@ -431,7 +441,7 @@ export async function editDraft(id: number, fd: FormData, user: StaffRef): Promi
   if (user.adminRole !== 'admin' && draft.createdById !== user.id) throw new Error('Chybí oprávnění.');
   const existing = draft.payload as DraftPayload;
   const fallbackCover = typeof existing?.coverId === 'number' ? existing.coverId : null;
-  const payload = await collectPayload(draft.kind, fd, fallbackCover);
+  const payload = await collectPayload(draft.kind, fd, fallbackCover, draft.createdById ?? user.id);
   await db
     .update(adminDrafts)
     .set({ payload, updatedAt: new Date() })
@@ -446,7 +456,11 @@ export async function publishDraft(id: number, user: StaffRef): Promise<void> {
   if (draft.createdById === user.id) {
     throw new Error('Vlastní návrh musí schválit jiný hlavní admin.');
   }
-  await applyPayload(draft.kind, (draft.payload ?? {}) as DraftPayload);
+  const payload = (draft.payload ?? {}) as DraftPayload;
+  if (draft.kind === 'article' && !str(payload, 'authorUserId') && draft.createdById) {
+    payload.authorUserId = draft.createdById;
+  }
+  await applyPayload(draft.kind, payload);
   await db
     .update(adminDrafts)
     .set({
@@ -473,7 +487,7 @@ export async function submitAdmin(
   user: { id: string; email: string; adminRole: AdminRole | null },
 ): Promise<{ tab: string; message: string }> {
   if (!ADMIN_KINDS.includes(type as AdminKind)) throw new Error('Neznámý typ záznamu.');
-  const payload = await collectPayload(type, fd);
+  const payload = await collectPayload(type, fd, null, user.id);
   const role = asAdminRole(user.adminRole);
   if (role === 'admin' && isEditPayload(type, payload)) {
     await applyPayload(type, payload);

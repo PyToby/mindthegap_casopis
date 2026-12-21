@@ -13,6 +13,7 @@ const RECORD_TABS: Record<string, string> = {
   term: 'Pojmy',
   poll: 'Ankety',
 };
+const FORM_TABS = new Set(['article', 'term', 'poll']);
 const KIND_LABELS: Record<string, string> = {
   article: 'Článek',
   author: 'Autor',
@@ -47,7 +48,7 @@ type ArticleEdit = {
   slug: string;
   title: string;
   cat: string;
-  author: string;
+  authorName: string;
   date: string;
   lead: string;
   body: string;
@@ -69,7 +70,7 @@ const draftEdit =
     : null;
 const draftMode = tab === 'draft' && draftEdit != null;
 const formKind = draftMode ? draftEdit!.kind : tab;
-const showForm = Object.hasOwn(RECORD_TABS, tab) || draftMode;
+const showForm = draftMode ? FORM_TABS.has(formKind) : FORM_TABS.has(tab);
 const formAction = draftMode ? '/api/admin/draft' : '/api/admin/save';
 
 const draftPayload = (draftEdit?.payload ?? {}) as DraftPayload;
@@ -79,8 +80,6 @@ const pStr = (key: string, fallback = '') => {
 };
 
 let articleEdit: ArticleEdit | null = null;
-let authorEdit: string | null = null;
-let authorValue = '';
 let termEdit: TermEdit | null = null;
 let pollEdit: PollEdit | null = null;
 
@@ -91,7 +90,7 @@ if (draftMode) {
       slug: pStr('editSlug'),
       title: pStr('title'),
       cat: pStr('cat'),
-      author: pStr('author'),
+      authorName: pStr('author'),
       date: pStr('date'),
       lead: pStr('lead'),
       body: pStr('body'),
@@ -99,10 +98,6 @@ if (draftMode) {
       coverDesc: pStr('alt'),
       issueNumber: issue ? Number(issue) : null,
     };
-  }
-  if (formKind === 'author') {
-    authorEdit = pStr('editName') || null;
-    authorValue = pStr('name');
   }
   if (formKind === 'term') {
     termEdit = {
@@ -131,7 +126,7 @@ if (draftMode) {
         slug: a.slug,
         title: a.title,
         cat: a.cat,
-        author: a.author,
+        authorName: a.author,
         date: a.date,
         lead: a.lead,
         body: a.blocks
@@ -157,13 +152,6 @@ if (draftMode) {
         coverDesc: a.coverDesc,
         issueNumber: a.issueNumber,
       };
-    }
-  }
-  if (tab === 'author') {
-    const name = decodeURIComponent(editParam);
-    if (data.authors.includes(name)) {
-      authorEdit = name;
-      authorValue = name;
     }
   }
   if (tab === 'term') {
@@ -218,9 +206,9 @@ const submitLabel = draftMode
             {isSuper && (
               <a href="/redakce/admins" aria-current={tab === 'admins' ? 'page' : undefined}>Správci</a>
             )}
+            <a href="/redakce/author" aria-current={tab === 'author' ? 'page' : undefined}>Autoři</a>
             <p class="staff-nav-label">Vytvořit</p>
             <a href="/redakce/article" aria-current={tab === 'article' ? 'page' : undefined}>Nový článek</a>
-            <a href="/redakce/author" aria-current={tab === 'author' ? 'page' : undefined}>Nový autor</a>
             <a href="/redakce/term" aria-current={tab === 'term' ? 'page' : undefined}>Nový pojem</a>
             <a href="/redakce/poll" aria-current={tab === 'poll' ? 'page' : undefined}>Nová anketa</a>
           </div>
@@ -366,14 +354,7 @@ const submitLabel = draftMode
                     ))}
                   </select>
                 </label>
-                <label>
-                  Autor
-                  <select name="author">
-                    {[...new Set(['Redakce', ...data!.authors, ...(articleEdit?.author ? [articleEdit.author] : [])])].map((a) => (
-                      <option value={a} selected={articleEdit?.author === a}>{a}</option>
-                    ))}
-                  </select>
-                </label>
+                <p>Autor: {articleEdit?.authorName || user?.username}</p>
                 <label>
                   Datum a čas vydání v Praze
                   <input name="date" type="datetime-local" value={articleEdit?.date ?? nowIso} required />
@@ -417,16 +398,6 @@ const submitLabel = draftMode
                 <label>
                   Popis fotografie
                   <input name="alt" type="text" value={articleEdit?.coverDesc ?? ''} />
-                </label>
-              </>
-            )}
-
-            {formKind === 'author' && (
-              <>
-                {authorEdit && <input type="hidden" name="editName" value={authorEdit} />}
-                <label>
-                  Jméno autora
-                  <input name="name" type="text" value={authorValue} required maxlength="120" />
                 </label>
               </>
             )}
@@ -595,13 +566,44 @@ const submitLabel = draftMode
           </div>
         ))}
 
-      {tab === 'author' &&
-        data!.authors.map((name) => (
-          <div class="row">
-            <span>{name}</span>
-            <a href={`/redakce/author?edit=${encodeURIComponent(name)}`}>Upravit</a>
-          </div>
-        ))}
+      {tab === 'author' && (
+        <>
+          <h2>Autoři</h2>
+          <p>Autor článku je vždy účet redakce. Jméno autora se bere z uživatelského jména účtu a změníš ho v profilu účtu.</p>
+          {data!.authorAccounts.length === 0 ? (
+            <p class="empty">Zatím žádné účty redakce.</p>
+          ) : (
+            data!.authorAccounts.map((a) => (
+              <div class="row">
+                <span>
+                  {a.username}
+                  <small>{a.email}</small>
+                </span>
+                {a.authorId ? (
+                  <a href={`/autor/${a.authorId}`}>Články autora</a>
+                ) : (
+                  <small>Zatím bez článků</small>
+                )}
+              </div>
+            ))
+          )}
+          {data!.legacyAuthors.length > 0 && (
+            <>
+              <h2>Autoři bez účtu</h2>
+              <p>Staré záznamy zůstaly u původních článků. Nové články jdou přiřadit jen k účtům redakce.</p>
+              {data!.legacyAuthors.map((a) => (
+                <div class="row">
+                  <span>
+                    {a.name}
+                    <small>bez účtu</small>
+                  </span>
+                  <a href={`/autor/${a.id}`}>Články autora</a>
+                </div>
+              ))}
+            </>
+          )}
+        </>
+      )}
 
       {tab === 'term' &&
         data!.terms.map((t) => (

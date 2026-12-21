@@ -1,13 +1,12 @@
 ---
 import Base from '../layouts/Base.astro';
-import { getPages } from '../lib/content';
 import { getCommon } from '../lib/page';
+import { STATIC_PAGES } from '../lib/staticContent';
 
 const { slug } = Astro.props as { slug: string };
 const common = await getCommon();
 const user = Astro.locals.user;
-const pages = await getPages();
-const page = pages[slug];
+const page = STATIC_PAGES[slug];
 const paragraphs = (page?.body ?? '').split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
 ---
 <Base title={page?.title ?? ''} common={common} user={user}>

@@ -27,7 +27,7 @@ const tableData = (data: unknown) =>
     <h1>{article.title}</h1>
     <p class="lead">{article.lead}</p>
     <div class="by">
-      <small>{article.author} &nbsp;/&nbsp; {article.readTime}{article.demo && ' \u00a0/\u00a0 Ukázkový obsah'}</small>
+      <small><a class="author-link" href={`/autor/${article.authorId}`}>{article.author}</a> &nbsp;/&nbsp; {article.readTime}{article.demo && ' \u00a0/\u00a0 Ukázkový obsah'}</small>
       <div>
         <button type="button" data-do="share">Sdílet</button>
         <button type="button" data-do="copy">Kopírovat odkaz</button>

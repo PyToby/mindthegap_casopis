@@ -1,6 +1,5 @@
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { eq } from 'drizzle-orm';
 import { db, closeDb } from './index';
 import {
   adminGrants,
@@ -9,12 +8,6 @@ import {
   articles,
   authors,
   images,
-  issues,
-  pages,
-  pollTemplateOptions,
-  pollTemplates,
-  sections,
-  siteSettings,
   sources,
   terms,
 } from './schema';
@@ -49,31 +42,6 @@ type Content = {
   coverDescriptions: Record<string, string>;
 };
 
-const SPECIAL = new Set(['vyzkum', 'cesko', 'rozhovor']);
-
-const PAGES = [
-  {
-    slug: 'o-nas',
-    title: 'O nás',
-    body: 'Proč může firma růst a přitom jí docházejí peníze? Kdo vydělává na každé odpovědi chatbota? MIND THE GAP je nezávislý český týdeník pro čtenáře, kteří chtějí rozumět ekonomice i bez slovníku v druhém okně.\n\nBeta 0.1 obsahuje ukázkové texty. Zdroje najdeš pod jednotlivými články. Vlastní výzkumy představujeme ve fázi návrhu.',
-  },
-  {
-    slug: 'kontakt',
-    title: 'Kontakt',
-    body: 'Kontaktní e-mail redakce ani profily na sociálních sítích zatím nejsou zveřejněné.',
-  },
-  {
-    slug: 'soukromi',
-    title: 'Ochrana osobních údajů',
-    body: 'Profil MTG ukládá e-mail, uživatelské jméno, kontrolní hodnotu hesla a nastavení odběru. Údaje slouží k provozu profilu, hlasování a evidenci zájmu o newsletter. Nepoužívej skutečné přístupové údaje v testovacím provozu.\n\nU ankety se zveřejňují jen souhrny. Účet i odběr lze zrušit v profilu. Odevzdané hlasy po smazání profilu zůstávají v součtech. Samostatnou registraci k odběru můžeš zrušit přes profil se stejnou adresou.\n\nFotografie a písma se mohou načítat z externích serverů, které při tom mohou obdržet IP adresu. Beta neobsahuje reklamní analytiku.',
-  },
-  {
-    slug: 'podminky',
-    title: 'Podmínky použití',
-    body: 'Beta slouží k vyzkoušení čtení, vyhledávání a hlasování. Ukázkové výpočty vysvětlují pojmy a nejsou investičním doporučením.\n\nV každé týdenní anketě lze hlasovat jednou za účet. Výsledek popisuje jen odpovědi zapojených čtenářů. Během testování se obsah i dostupnost mohou měnit.',
-  },
-];
-
 function dataUriToFile(uri: string): { ext: string; bytes: Buffer } {
   const m = uri.match(/^data:([^;]+);base64,(.*)$/s);
   if (!m) throw new Error('Unsupported data URI');
@@ -89,12 +57,8 @@ async function main() {
   const UPLOAD_DIR = uploadDir();
   await mkdir(UPLOAD_DIR, { recursive: true });
 
-  const existingSetting = await db
-    .select()
-    .from(siteSettings)
-    .where(eq(siteSettings.key, 'seeded_at'))
-    .limit(1);
-  if (existingSetting.length > 0) {
+  const existingArticle = await db.select({ id: articles.id }).from(articles).limit(1);
+  if (existingArticle.length > 0) {
     console.log('Seed already applied. Skipping.');
     await closeDb();
     return;
@@ -104,7 +68,7 @@ async function main() {
   const markFile = dataUriToFile(content.markURL);
   const markName = `seed-mark${markFile.ext}`;
   await writeFile(path.join(UPLOAD_DIR, markName), markFile.bytes);
-  const markUrl = `/uploads/${markName}`;
+
 
   const imageIdByKey = new Map<string, number>();
   for (const [key, uri] of Object.entries(content.covers)) {
@@ -135,17 +99,6 @@ async function main() {
     imageIdByKey.set(`photo-${key}`, row.id);
   }
 
-  // 2. Sections
-  const sectionIdByKey = new Map<string, number>();
-  let sectionOrder = 0;
-  for (const [key, [name, description]] of Object.entries(content.sections)) {
-    const [row] = await db
-      .insert(sections)
-      .values({ key, name, description, isSpecial: SPECIAL.has(key), sortOrder: sectionOrder++ })
-      .returning({ id: sections.id });
-    sectionIdByKey.set(key, row.id);
-  }
-
   // 3. Sources
   const sourceIds: number[] = [];
   for (const [title, url] of content.sources) {
@@ -161,19 +114,14 @@ async function main() {
     authorIdByName.set(name, row.id);
   }
 
-  // 4b. Weekly issues, from the first demo week to the current week
+  // 4b. Weekly issues are derived in code from the start date.
   const issueStartDay = content.first || '2026-11-30';
   const startMs = midnight(issueStartDay);
   const endMs = midnight(monday(pragueToday()));
   const issueCount = Math.max(1, 1 + Math.round((endMs - startMs) / (7 * DAY_MS)));
-  const issueIdByDate = new Map<string, number>();
+  const issueNumberByDate = new Map<string, number>();
   for (let i = 0; i < issueCount; i++) {
-    const date = isoDay(startMs + i * 7 * DAY_MS);
-    const [row] = await db
-      .insert(issues)
-      .values({ date, number: i + 1, title: `Číslo ${String(i + 1).padStart(3, '0')}` })
-      .returning({ id: issues.id });
-    issueIdByDate.set(date, row.id);
+    issueNumberByDate.set(isoDay(startMs + i * 7 * DAY_MS), i + 1);
   }
 
   // 5. Articles + blocks + source links
@@ -192,9 +140,9 @@ async function main() {
         slug: a.id,
         title: a.title,
         lead: a.lead,
-        sectionId: sectionIdByKey.get(a.cat)!,
+        sectionKey: a.cat,
         authorId: authorIdByName.get(a.author || 'Redakce')!,
-        issueId: issueIdByDate.get(monday(a.date.slice(0, 10))) ?? null,
+        issueNumber: issueNumberByDate.get(monday(a.date.slice(0, 10))) ?? null,
         publishedAt: pragueLocalToDate(a.date),
         isDraft: !!a.draft,
         isDemo: a.demo ?? true,
@@ -274,42 +222,6 @@ async function main() {
     });
   }
 
-  // 7. Poll question bank as templates
-  let tplOrder = 0;
-  for (const row of content.qBank) {
-    const [question, ...options] = row;
-    const [tpl] = await db
-      .insert(pollTemplates)
-      .values({ question, isActive: true, sortOrder: tplOrder++ })
-      .returning({ id: pollTemplates.id });
-    await db.insert(pollTemplateOptions).values(
-      options.map((text, position) => ({ templateId: tpl.id, position, text })),
-    );
-  }
-
-  // 8. Static pages
-  for (const p of PAGES) {
-    await db
-      .insert(pages)
-      .values({ slug: p.slug, title: p.title, body: p.body, isPublished: true })
-      .onConflictDoNothing({ target: pages.slug });
-  }
-
-  // 9. Settings
-  const glossaryStart = [...content.terms].map((t) => t.date).sort()[0] ?? '2026-12-01';
-  const settings: [string, string][] = [
-    ['mark_url', markUrl],
-    ['issue_start', issueStartDay],
-    ['glossary_start', glossaryStart],
-    ['seeded_at', new Date().toISOString()],
-  ];
-  for (const [key, value] of settings) {
-    await db
-      .insert(siteSettings)
-      .values({ key, value })
-      .onConflictDoUpdate({ target: siteSettings.key, set: { value, updatedAt: new Date() } });
-  }
-
   // 10. Main admins by e-mail (tier 2)
   for (const email of ['toby.radkovsky@gmail.com', 'ucet1.random@gmail.com']) {
     await db
@@ -319,8 +231,7 @@ async function main() {
   }
 
   console.log(
-    `Seed done: ${content.sections ? Object.keys(content.sections).length : 0} sections, ` +
-      `${content.baseArticles.length} articles, ${issueCount} issues, ${content.terms.length} terms, ${content.qBank.length} poll templates. ` +
+    `Seed done: ${content.baseArticles.length} articles, ${issueCount} issues, ${content.terms.length} terms. ` +
       `Current week starts ${monday(new Date().toISOString().slice(0, 10))}.`,
   );
   await closeDb();

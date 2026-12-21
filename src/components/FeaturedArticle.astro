@@ -7,16 +7,17 @@ import Icon from './Icon.astro';
 
 const { article, sections } = Astro.props as { article: ArticleView; sections: SectionView[] };
 ---
-<a class="feature" href={`/clanek/${article.slug}`}>
+<div class="feature">
   <div class="feature-copy">
     <div class="meta">
       <span class="tag">{sectionLabel(sections, article.cat)}</span>
       <span>{fmtDate(article.date)} &nbsp; {article.date.slice(11)}</span>
       <span><Icon name="clock" />{article.readTime}</span>
+      <span><a class="author-link" href={`/autor/${article.authorId}`}>{article.author}</a></span>
     </div>
-    <h2>{article.title}</h2>
+    <h2><a class="feature-link" href={`/clanek/${article.slug}`}>{article.title}</a></h2>
     <p>{article.lead}</p>
   </div>
   <Cover article={article} featured />
   <Icon name="up" />
-</a>
+</div>

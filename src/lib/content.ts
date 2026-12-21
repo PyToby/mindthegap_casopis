@@ -1,5 +1,5 @@
 import { alias } from 'drizzle-orm/pg-core';
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { db } from '../db';
 import {
   articleBlocks,
@@ -7,19 +7,15 @@ import {
   articles,
   authors,
   images,
-  issues,
   newsletterSubscribers,
-  pages,
   pollOptions,
-  pollTemplates,
-  pollTemplateOptions,
   polls,
   pollVotes,
-  sections,
-  siteSettings,
   sources,
   terms,
+  users,
 } from '../db/schema';
+import { POLL_QUESTIONS, SECTIONS } from './staticContent';
 import {
   DAY_MS,
   ISSUE_START,
@@ -46,6 +42,8 @@ export type ArticleView = {
   title: string;
   lead: string;
   author: string;
+  authorId: number;
+  authorUserId: string | null;
   blocks: BlockView[];
   refs: { title: string; url: string }[];
   sourceNote: string | null;
@@ -87,19 +85,8 @@ export type PollView = {
 export const SECTION_KEYS_MAIN = ['tech', 'trh', 'firma', 'tyden'];
 export const SECTION_KEYS_SPECIAL = ['vyzkum', 'cesko', 'rozhovor'];
 
-export async function getSections(): Promise<SectionView[]> {
-  const rows = await db.select().from(sections).orderBy(asc(sections.sortOrder), asc(sections.id));
-  return rows.map((r) => ({
-    key: r.key,
-    name: r.name,
-    description: r.description,
-    isSpecial: r.isSpecial,
-  }));
-}
-
-export async function getSettings(): Promise<Record<string, string>> {
-  const rows = await db.select().from(siteSettings);
-  return Object.fromEntries(rows.map((r) => [r.key, r.value]));
+export function getSections(): SectionView[] {
+  return SECTIONS;
 }
 
 export function sectionLabel(sectionList: SectionView[], key: string): string {
@@ -127,20 +114,20 @@ export async function getArticles(opts: { includeDrafts?: boolean; now?: Date } 
       isDraft: articles.isDraft,
       isDemo: articles.isDemo,
       sourceNote: articles.sourceNote,
-      sectionKey: sections.key,
-      authorName: authors.name,
+      sectionKey: articles.sectionKey,
+      authorId: authors.id,
+      authorUserId: authors.userId,
+      authorName: sql<string>`coalesce(${users.username}, ${authors.name})`,
       coverUrl: cover.url,
       coverAlt: cover.alt,
       photoUrl: photo.url,
       photoAlt: photo.alt,
       photoCreditUrl: photo.creditUrl,
-      issueId: articles.issueId,
-      issueNumber: issues.number,
+      issueNumber: articles.issueNumber,
     })
     .from(articles)
-    .innerJoin(sections, eq(sections.id, articles.sectionId))
     .innerJoin(authors, eq(authors.id, articles.authorId))
-    .leftJoin(issues, eq(issues.id, articles.issueId))
+    .leftJoin(users, eq(users.id, authors.userId))
     .leftJoin(cover, eq(cover.id, articles.coverId))
     .leftJoin(photo, eq(photo.id, articles.photoId))
     .orderBy(desc(articles.publishedAt), desc(articles.id));
@@ -189,10 +176,12 @@ export async function getArticles(opts: { includeDrafts?: boolean; now?: Date } 
       title: r.title,
       lead: r.lead,
       author: r.authorName,
+      authorId: r.authorId,
+      authorUserId: r.authorUserId,
       blocks: blockList,
       refs: refsBy[r.id] ?? [],
       sourceNote: r.sourceNote,
-      issueId: r.issueId ?? null,
+      issueId: null,
       issueNumber: r.issueNumber ?? null,
       demo: r.isDemo,
       draft: r.isDraft,
@@ -202,6 +191,20 @@ export async function getArticles(opts: { includeDrafts?: boolean; now?: Date } 
       readTime: readTime(r.lead, blockList),
     };
   });
+}
+
+export async function getAuthor(id: number): Promise<{ id: number; name: string; userId: string | null } | null> {
+  const rows = await db
+    .select({
+      id: authors.id,
+      name: sql<string>`coalesce(${users.username}, ${authors.name})`,
+      userId: authors.userId,
+    })
+    .from(authors)
+    .leftJoin(users, eq(users.id, authors.userId))
+    .where(eq(authors.id, id))
+    .limit(1);
+  return rows[0] ?? null;
 }
 
 export async function getTermList(): Promise<TermView[]> {
@@ -232,59 +235,32 @@ export function glossaryPick(
   return { list, wait };
 }
 
-export async function getSetting(key: string, fallback = ''): Promise<string> {
-  const rows = await db
-    .select({ value: siteSettings.value })
-    .from(siteSettings)
-    .where(eq(siteSettings.key, key))
-    .limit(1);
-  return rows[0]?.value ?? fallback;
+export function issueNumberForDate(day: string): number | null {
+  const startMs = midnight(ISSUE_START);
+  const targetMs = midnight(monday(day));
+  const diff = Math.round((targetMs - startMs) / (7 * DAY_MS));
+  return diff >= 0 ? diff + 1 : null;
 }
 
-export async function getIssueStart(): Promise<string> {
-  return getSetting('issue_start', ISSUE_START);
-}
-
-/**
- * Issues are stored in the database. If a week between issue_start and the
- * current week has no row yet, it is created here so every issue can be edited
- * in the admin panel and is always read back from the database.
- */
+/** Weekly issues are derived from the start date and the current week. */
 export async function getIssues(): Promise<IssueView[]> {
   const today = pragueToday();
-  const startDay = await getIssueStart();
-  const startMs = midnight(startDay);
+  const startMs = midnight(ISSUE_START);
   const endMs = midnight(monday(today));
   const count = Math.max(1, 1 + Math.round((endMs - startMs) / (7 * DAY_MS)));
-  const ids: string[] = [];
-  for (let i = 0; i < count; i++) ids.push(isoDay(startMs + i * 7 * DAY_MS));
-
-  const dbRows = await db.select().from(issues);
-  const byDate = new Map(dbRows.map((r) => [r.date, r]));
-  const missing = ids
-    .map((id, i) => ({ id, i }))
-    .filter(({ id }) => !byDate.has(id))
-    .map(({ id, i }) => ({
-      date: id,
-      number: i + 1,
-      title: `Číslo ${String(i + 1).padStart(3, '0')}`,
-    }));
-  if (missing.length > 0) {
-    await db.insert(issues).values(missing).onConflictDoNothing({ target: issues.date });
-    const refreshed = await db.select().from(issues);
-    for (const r of refreshed) byDate.set(r.date, r);
-  }
-
-  return ids.map((id, i) => {
-    const row = byDate.get(id);
-    return {
+  const list: IssueView[] = [];
+  for (let i = 0; i < count; i++) {
+    const id = isoDay(startMs + i * 7 * DAY_MS);
+    const number = i + 1;
+    list.push({
       id,
       date: id,
-      number: row?.number ?? i + 1,
-      title: row?.title ?? `Číslo ${String(i + 1).padStart(3, '0')}`,
-      lead: row?.lead ?? null,
-    };
-  });
+      number,
+      title: `Číslo ${String(number).padStart(3, '0')}`,
+      lead: null,
+    });
+  }
+  return list;
 }
 
 export async function findIssue(id: string): Promise<IssueView | null> {
@@ -346,28 +322,14 @@ export async function getOrCreatePoll(week: string, userId: string | null = null
     return (await loadPoll(existing.id, userId))!;
   }
 
-  const templates = await db
-    .select()
-    .from(pollTemplates)
-    .where(eq(pollTemplates.isActive, true))
-    .orderBy(asc(pollTemplates.sortOrder), asc(pollTemplates.id));
-
   let title = 'Anketa týdne';
   let optionTexts: string[] = ['Ano', 'Ne'];
-  let templateId: number | null = null;
 
-  if (templates.length > 0) {
-    const issueStart = await getIssueStart();
-    const i = Math.round((midnight(wk) - midnight(issueStart)) / (7 * DAY_MS));
-    const tpl = templates[((i % templates.length) + templates.length) % templates.length];
-    templateId = tpl.id;
+  if (POLL_QUESTIONS.length > 0) {
+    const i = Math.round((midnight(wk) - midnight(ISSUE_START)) / (7 * DAY_MS));
+    const tpl = POLL_QUESTIONS[((i % POLL_QUESTIONS.length) + POLL_QUESTIONS.length) % POLL_QUESTIONS.length];
     title = tpl.question;
-    const opts = await db
-      .select()
-      .from(pollTemplateOptions)
-      .where(eq(pollTemplateOptions.templateId, tpl.id))
-      .orderBy(asc(pollTemplateOptions.position));
-    optionTexts = opts.map((o) => o.text);
+    optionTexts = tpl.options;
   }
 
   const inserted = await db
@@ -378,7 +340,6 @@ export async function getOrCreatePoll(week: string, userId: string | null = null
       startAt: pragueLocalToDate(`${wk}T00:00`),
       endAt: pragueLocalToDate(`${addDays(wk, 6)}T23:59`),
       isAuto: true,
-      templateId,
     })
     .onConflictDoNothing({ target: polls.weekStart })
     .returning();
@@ -410,15 +371,20 @@ export async function getIssuesWithPolls(userId: string | null = null) {
   return { issues: issueList, items };
 }
 
-export async function getPages(): Promise<Record<string, { title: string; body: string }>> {
-  const rows = await db.select().from(pages).where(eq(pages.isPublished, true));
-  return Object.fromEntries(rows.map((r) => [r.slug, { title: r.title, body: r.body }]));
-}
-
 export async function getAdminData() {
   const articleList = await getArticles({ includeDrafts: true });
   const termList = await getTermList();
-  const authorRows = await db.select().from(authors).orderBy(asc(authors.name));
+  const authorRows = await db
+    .select({ id: authors.id, name: authors.name, userId: authors.userId })
+    .from(authors)
+    .orderBy(asc(authors.name));
+  const staffRows = await db
+    .select({ id: users.id, username: users.username, email: users.email })
+    .from(users)
+    .where(isNotNull(users.adminRole))
+    .orderBy(asc(users.username));
+  const authorIdByUser = new Map<string, number>();
+  for (const a of authorRows) if (a.userId) authorIdByUser.set(a.userId, a.id);
   const issueList = await getIssues();
   const pollRows = await db
     .select({ week: polls.weekStart })
@@ -431,7 +397,13 @@ export async function getAdminData() {
   return {
     articles: articleList,
     terms: termList,
-    authors: authorRows.map((a) => a.name),
+    authorAccounts: staffRows.map((u) => ({
+      userId: u.id,
+      username: u.username,
+      email: u.email,
+      authorId: authorIdByUser.get(u.id) ?? null,
+    })),
+    legacyAuthors: authorRows.filter((a) => !a.userId).map((a) => ({ id: a.id, name: a.name })),
     issues: issueList,
     polls: pollList,
     pollCount: pollRows.length,

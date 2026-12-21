@@ -7,13 +7,14 @@ import ArticleTimeline from '../components/ArticleTimeline.astro';
 import Icon from '../components/Icon.astro';
 import { getArticles, getCurrentWeekPoll, getTermList, glossaryPick } from '../lib/content';
 import { getCommon } from '../lib/page';
+import { GLOSSARY_START } from '../lib/staticContent';
 
 const common = await getCommon();
 const user = Astro.locals.user;
 const articles = await getArticles();
 const terms = await getTermList();
 const dict = terms.filter((t) => t.date <= common.today);
-const glossary = glossaryPick(dict, common.today, common.settings.glossary_start || '2026-12-01');
+const glossary = glossaryPick(dict, common.today, GLOSSARY_START);
 const current = await getCurrentWeekPoll(user?.id ?? null);
 const rawLimit = Number(Astro.url.searchParams.get('limit') ?? 7);
 const limit = Math.max(7, Math.min(Number.isFinite(rawLimit) ? rawLimit : 7, 100));

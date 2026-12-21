@@ -15,6 +15,20 @@
       "when": 1797690296517,
       "tag": "0001_oval_epoch",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797877557062,
+      "tag": "0002_author_account",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797878877360,
+      "tag": "0003_local_static_content",
+      "breakpoints": true
     }
   ]
 }
