@@ -13,6 +13,29 @@ function dbUrl(): string {
   return normalizeDbUrl(env('DATABASE_URL') ?? DEFAULT_DB_URL);
 }
 
+type HyperdriveBinding = { connectionString?: string };
+
+/**
+ * Cloudflare Workers: read the connection string from the HYPERDRIVE binding.
+ * `cloudflare:workers` only exists inside Workers, so the module name is kept
+ * in a variable and the import runs only in the Cloudflare build.
+ */
+async function cloudflareDbUrl(): Promise<string | undefined> {
+  try {
+    const moduleName = 'cloudflare:workers';
+    const cf = (await import(/* @vite-ignore */ moduleName)) as {
+      env?: { HYPERDRIVE?: HyperdriveBinding };
+    };
+    return cf.env?.HYPERDRIVE?.connectionString;
+  } catch {
+    return undefined;
+  }
+}
+
+async function workerDbUrl(): Promise<string> {
+  return normalizeDbUrl((await cloudflareDbUrl()) ?? env('DATABASE_URL') ?? DEFAULT_DB_URL);
+}
+
 type NodeGlobals = { __mtgPool?: pg.Pool; __mtgDb?: Database };
 const globalForDb = globalThis as unknown as NodeGlobals;
 
@@ -64,14 +87,14 @@ export const db = new Proxy({} as Database, {
 export async function withRequestDb(fn: () => Promise<Response>): Promise<Response> {
   if (!IS_CLOUDFLARE) return fn();
 
-  const client = new pg.Client({ connectionString: dbUrl() });
+  const client = new pg.Client({ connectionString: await workerDbUrl() });
   try {
     await client.connect();
   } catch (err) {
     await client.end().catch(() => {});
     const reason = err instanceof Error ? err.message : String(err);
     throw new Error(
-      `Připojení k databázi selhalo. Zkontroluj tajný klíč DATABASE_URL ve Workeru (${reason}).`,
+      `Připojení k databázi selhalo. Zkontroluj Hyperdrive binding HYPERDRIVE nebo tajný klíč DATABASE_URL ve Workeru (${reason}).`,
       { cause: err },
     );
   }

@@ -68,14 +68,19 @@ Because of this, values in your local `.env` file or in GitHub/Cloudflare **buil
 
 ## Cloudflare Workers
 
-1. Add the runtime secret to the Worker (this is not a build variable and is not in Git):
+The Worker connects to PostgreSQL through **Cloudflare Hyperdrive**. The binding is in `wrangler.jsonc`:
+
+```jsonc
+"hyperdrive": [{ "binding": "HYPERDRIVE", "id": "6f2238dafc1d4dcbb727dbf545bc9df0" }]
+```
+
+1. The Hyperdrive config stores the database connection string (this is not in Git). To change it:
 
    ```bash
-   npx wrangler secret put DATABASE_URL
+   npx wrangler hyperdrive update 6f2238dafc1d4dcbb727dbf545bc9df0 --connection-string="postgresql://..."
    ```
 
-   You can also set it in the Cloudflare dashboard: **Workers & Pages → your Worker → Settings → Variables and Secrets**. Add it as a secret, not as a build variable.
-   Use the Supabase **Session pooler** connection string (or a Cloudflare Hyperdrive connection string).
+   You can also edit it in the Cloudflare dashboard: **Storage & Databases → Hyperdrive**. Use the Supabase **Session pooler** connection string. Query caching is disabled on this config, because the site must show fresh data right after a write.
 2. Build and deploy with the Cloudflare adapter:
 
    ```bash
@@ -83,15 +88,18 @@ Because of this, values in your local `.env` file or in GitHub/Cloudflare **buil
    ```
 
    On Cloudflare Workers Builds set the build command to `npm run build:cf` (or set `DEPLOY_TARGET=cloudflare` for the build).
-3. For local Cloudflare development, put runtime variables in `.dev.vars` (gitignored):
+3. `DATABASE_URL` on the Worker is only a fallback if the `HYPERDRIVE` binding is missing. The Hyperdrive binding is used first, so on Cloudflare the `DATABASE_URL` secret is not needed.
+4. For local Cloudflare development, put runtime variables in `.dev.vars` (gitignored):
 
    ```
    DATABASE_URL=postgresql://...
    ```
 
+   For local `wrangler dev` with the Hyperdrive binding, set `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE` to a connection string.
+
 Limits on Cloudflare Workers:
 
-- **Database:** sockets cannot be shared between requests. `src/db/index.ts` opens one `pg` Client per request on Cloudflare and closes it when the response finishes. On Node it keeps one shared pool.
+- **Database:** sockets cannot be shared between requests. `src/db/index.ts` reads the connection string from the `HYPERDRIVE` binding, opens one `pg` Client per request on Cloudflare, and closes it when the response finishes. Hyperdrive pools the connections to PostgreSQL. On Node the app keeps one shared pool.
 - **Uploads:** Workers have no writable disk. `src/lib/uploads.ts` rejects image uploads on Cloudflare. Move uploads to Cloudflare R2 or Supabase Storage before using the admin photo form there.
 - **Astro sessions:** disabled in `astro.config.mjs` (`session: false`) because login sessions are stored in PostgreSQL, so no Cloudflare KV binding is needed.
 

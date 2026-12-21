@@ -2,5 +2,11 @@
   "name": "mindthegap-casopis",
   "compatibility_date": "2026-12-20",
   "compatibility_flags": ["nodejs_compat"],
-  "observability": { "enabled": true } 
+  "observability": { "enabled": true },
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "6f2238dafc1d4dcbb727dbf545bc9df0"
+    }
+  ]
 }
