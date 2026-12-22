@@ -10,7 +10,7 @@ One Astro app (SSR) with Supabase PostgreSQL and Drizzle ORM. It builds with the
 - TypeScript
 - PostgreSQL (Supabase in testing), driver `pg`
 - Drizzle ORM, SQL migrations in `drizzle/`
-- Uploaded images are saved to the directory in `UPLOAD_DIR` and served from `/uploads/...` (Node only; Cloudflare Workers has no writable disk)
+- Uploaded images are compressed with `sharp` (max 1600 px, WebP quality 78) and stored in a public Supabase Storage bucket (default `images`). Without a Supabase key on Node they fall back to `UPLOAD_DIR` and are served from `/uploads/...`
 
 ## Connect Supabase
 
@@ -54,7 +54,10 @@ The first registered user becomes an admin and can open `/redakce`.
 | Variable | Meaning |
 | --- | --- |
 | `DATABASE_URL` | Supabase (or any PostgreSQL) connection string |
-| `UPLOAD_DIR` | Directory for uploaded images, default `./uploads`; use a persistent volume in production (Node only) |
+| `SUPABASE_URL` | Supabase project URL, e.g. `https://<project-ref>.supabase.co`. If omitted, it is derived from `DATABASE_URL` |
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase secret key (`service_role` JWT or `sb_secret_...`). Needed to upload to Storage. Keep it server-side only |
+| `SUPABASE_IMAGE_BUCKET` | Public storage bucket name, default `images` |
+| `UPLOAD_DIR` | Local fallback directory for uploaded images, default `./uploads` (Node only) |
 | `COOKIE_SECURE` | Set `false` for local HTTP dev; omit or `true` behind HTTPS in production |
 | `PORT` / `HOST` | Server listen options (default `4321` / `0.0.0.0`) |
 | `DATABASE_POOL_MAX` | Max Postgres pool connections on Node (default `10`) |
@@ -100,7 +103,7 @@ The Worker connects to PostgreSQL through **Cloudflare Hyperdrive**. The binding
 Limits on Cloudflare Workers:
 
 - **Database:** sockets cannot be shared between requests. `src/db/index.ts` reads the connection string from the `HYPERDRIVE` binding, opens one `pg` Client per request on Cloudflare, and closes it when the response finishes. Hyperdrive pools the connections to PostgreSQL. On Node the app keeps one shared pool.
-- **Uploads:** Workers have no writable disk. `src/lib/uploads.ts` rejects image uploads on Cloudflare. Move uploads to Cloudflare R2 or Supabase Storage before using the admin photo form there.
+- **Uploads:** Workers have no writable disk. Image compression uses `sharp`, which needs Node, so `src/lib/uploads.ts` rejects image uploads on Cloudflare. Use the Node build for the admin photo form.
 - **Astro sessions:** disabled in `astro.config.mjs` (`session: false`) because login sessions are stored in PostgreSQL, so no Cloudflare KV binding is needed.
 
 ## Scripts

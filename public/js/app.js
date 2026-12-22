@@ -79,13 +79,101 @@ function place() {
 }
 mq.addEventListener('change', place);
 
-let timer;
-function notify(s) {
-  const t = $('.toast');
-  if (!t) return;
-  clearTimeout(timer);
-  t.textContent = s;
-  if (s) timer = setTimeout(() => (t.textContent = ''), 5200);
+const TOAST_MS = 5000;
+const toastEl = $('[data-toast]');
+const toastText = $('[data-toast-text]');
+const toastLabel = $('[data-toast-label]');
+const toastBar = $('[data-toast-timer]');
+let toastAnim = null;
+let toastHideTimer = null;
+let toastHover = false;
+let toastFocus = false;
+
+function stopToastBar() {
+  if (toastHideTimer) clearTimeout(toastHideTimer);
+  toastHideTimer = null;
+  if (toastAnim) {
+    toastAnim.onfinish = null;
+    toastAnim.cancel();
+  }
+  toastAnim = null;
+}
+
+function syncToastBar() {
+  if (!toastAnim) return;
+  if (toastHover || toastFocus || document.hidden) toastAnim.pause();
+  else toastAnim.play();
+}
+
+function hideToast() {
+  stopToastBar();
+  toastHover = false;
+  toastFocus = false;
+  if (!toastEl) return;
+  toastEl.classList.remove('is-open');
+  const token = String(performance.now());
+  toastEl.dataset.token = token;
+  setTimeout(() => {
+    if (toastEl.classList.contains('is-open') || toastEl.dataset.token !== token) return;
+    toastEl.dataset.kind = '';
+    if (toastLabel) toastLabel.textContent = '';
+    if (toastText) toastText.textContent = '';
+  }, 220);
+}
+
+function notify(s, kind = 'success') {
+  if (!toastEl) return;
+  if (!s) {
+    hideToast();
+    return;
+  }
+  const isError = kind === 'error';
+  if (toastText) toastText.textContent = s;
+  else toastEl.textContent = s;
+  if (toastLabel) toastLabel.textContent = isError ? 'Chyba' : 'Hotovo';
+  toastEl.dataset.kind = isError ? 'error' : 'success';
+  toastEl.dataset.token = '';
+  toastEl.classList.add('is-open');
+  toastEl.scrollTop = 0;
+  stopToastBar();
+  toastHover = false;
+  toastFocus = false;
+  if (toastBar && typeof toastBar.animate === 'function') {
+    toastAnim = toastBar.animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }], {
+      duration: TOAST_MS,
+      easing: 'linear',
+      fill: 'forwards',
+    });
+    toastAnim.onfinish = () => hideToast();
+    syncToastBar();
+  } else {
+    toastHideTimer = setTimeout(hideToast, TOAST_MS);
+  }
+}
+
+if (toastEl) {
+  const syncPause = () => syncToastBar();
+  toastEl.addEventListener('pointerenter', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    toastHover = true;
+    syncPause();
+  });
+  toastEl.addEventListener('pointerleave', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    toastHover = false;
+    syncPause();
+  });
+  toastEl.addEventListener('focusin', () => {
+    toastFocus = true;
+    syncPause();
+  });
+  toastEl.addEventListener('focusout', (e) => {
+    if (toastEl.contains(e.relatedTarget)) return;
+    toastFocus = false;
+    syncPause();
+  });
+  document.addEventListener('visibilitychange', syncPause);
+  $('[data-toast-close]')?.addEventListener('click', hideToast);
 }
 
 async function copy() {
@@ -142,7 +230,7 @@ document.addEventListener('click', async (e) => {
       try {
         await navigator.share({ title: document.title, url: location.href });
       } catch (err) {
-        if (err.name !== 'AbortError') notify(err.message);
+        if (err.name !== 'AbortError') notify(err.message, 'error');
       }
     } else await copy();
   }
@@ -160,20 +248,21 @@ document.addEventListener('submit', async (e) => {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.ok) {
-      notify(data.error || 'Odběr se nepodařilo uložit.');
+      notify(data.error || 'Odběr se nepodařilo uložit.', 'error');
       return;
     }
     closePop();
     form.reset();
     notify('Zájem o odběr uložen. Rozesílka zatím není aktivní.');
   } catch {
-    notify('Odběr se nepodařilo uložit.');
+    notify('Odběr se nepodařilo uložit.', 'error');
   }
 });
 
-if ($('.toast')?.textContent) {
-  const t = $('.toast');
-  timer = setTimeout(() => (t.textContent = ''), 5200);
+if (toastEl) {
+  const initial = (toastText?.textContent || '').trim();
+  if (initial) notify(initial, toastEl.dataset.kind || 'success');
+  else toastEl.classList.remove('is-open');
 }
 
 const staffSide = $('.staff-side');
@@ -195,6 +284,274 @@ if (matchMedia('(hover:hover)').matches && !mq.matches) {
     d.onmouseleave = () => drop(false);
   }
 }
+
+/* ---------- Redakce: photo crop popup ---------- */
+(function setupPhotoCrop() {
+  const input = $('[data-photo-input]');
+  const panel = $('[data-photo-panel]');
+  const preview = $('[data-photo-preview]');
+  const reopen = $('[data-crop-reopen]');
+  const modal = $('[data-crop-modal]');
+  const stage = $('[data-crop-stage]');
+  const img = $('[data-crop-image]');
+  const frame = $('[data-crop-frame]');
+  const applyBtn = $('[data-crop-apply]');
+  const cancelBtn = $('[data-crop-cancel]');
+  const fields = {
+    x: $('[data-crop-x]'),
+    y: $('[data-crop-y]'),
+    w: $('[data-crop-w]'),
+    h: $('[data-crop-h]'),
+  };
+  const drop = $('[data-photo-drop]');
+  const dropTitle = $('[data-photo-drop-title]');
+  const hint = $('[data-photo-hint]');
+  const currentFig = $('[data-cover-current]');
+  const replaceBtn = $('[data-photo-replace]');
+  if (!input || !panel || !preview || !modal || !stage || !img || !frame) return;
+  const showDrop = (on) => {
+    if (drop) drop.hidden = !on;
+    if (hint) hint.hidden = !on;
+    if (currentFig) currentFig.hidden = on;
+  };
+  const RATIO = 374 / 246;
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  let objectUrl = '';
+  let loaded = false;
+  let crop = null; // working crop, normalized {x,y,w,h}
+  let saved = null; // applied crop, normalized
+  let lastFocus = null;
+
+  // Normalized height per normalized width so pixels keep RATIO.
+  const kFactor = () => {
+    const sw = stage.clientWidth || 1;
+    const sh = stage.clientHeight || 1;
+    return sw / (sh * RATIO);
+  };
+  const paint = () => {
+    if (!crop) return;
+    frame.style.left = crop.x * 100 + '%';
+    frame.style.top = crop.y * 100 + '%';
+    frame.style.width = crop.w * 100 + '%';
+    frame.style.height = crop.h * 100 + '%';
+  };
+  const fitStage = () => {
+    if (!img.naturalWidth) return;
+    const maxW = Math.max(180, Math.min(window.innerWidth - 72, 860));
+    const maxH = Math.max(140, Math.min(window.innerHeight - 300, 600));
+    const scale = Math.min(maxW / img.naturalWidth, maxH / img.naturalHeight);
+    stage.style.width = Math.max(120, Math.round(img.naturalWidth * scale)) + 'px';
+    stage.style.height = Math.max(80, Math.round(img.naturalHeight * scale)) + 'px';
+  };
+  const openModal = () => {
+    if (!loaded || !img.naturalWidth) return;
+    lastFocus = document.activeElement;
+    modal.hidden = false;
+    document.documentElement.classList.add('crop-lock');
+    fitStage();
+    if (!crop) {
+      const k = kFactor();
+      const w = Math.min(1, 1 / k);
+      crop = { x: (1 - w) / 2, y: (1 - w * k) / 2, w, h: w * k };
+    }
+    paint();
+    applyBtn?.focus();
+  };
+  const closeModal = () => {
+    modal.hidden = true;
+    document.documentElement.classList.remove('crop-lock');
+    lastFocus?.focus?.();
+  };
+  const drawPreview = () => {
+    if (!saved || !img.naturalWidth || typeof preview.getContext !== 'function') return;
+    const ctx = preview.getContext('2d');
+    const nw = img.naturalWidth;
+    const nh = img.naturalHeight;
+    ctx.clearRect(0, 0, preview.width, preview.height);
+    ctx.drawImage(img, saved.x * nw, saved.y * nh, saved.w * nw, saved.h * nh, 0, 0, preview.width, preview.height);
+  };
+  const resetState = () => {
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    objectUrl = '';
+    loaded = false;
+    crop = null;
+    saved = null;
+    img.removeAttribute('src');
+    panel.hidden = true;
+    showDrop(!currentFig);
+    if (dropTitle) dropTitle.textContent = 'Vybrat fotografii';
+    if (fields.x) fields.x.value = '';
+    if (fields.y) fields.y.value = '';
+    if (fields.w) fields.w.value = '';
+    if (fields.h) fields.h.value = '';
+  };
+  const clearFile = () => {
+    resetState();
+    input.value = '';
+  };
+  const applyCrop = () => {
+    if (!crop) return;
+    saved = { ...crop };
+    fields.x.value = crop.x.toFixed(4);
+    fields.y.value = crop.y.toFixed(4);
+    fields.w.value = crop.w.toFixed(4);
+    fields.h.value = crop.h.toFixed(4);
+    drawPreview();
+    panel.hidden = false;
+    showDrop(true);
+    closeModal();
+  };
+  const drag = (onMove) => {
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  };
+  const stagePointer = (ev) => {
+    const r = stage.getBoundingClientRect();
+    return {
+      x: clamp((ev.clientX - r.left) / r.width, 0, 1),
+      y: clamp((ev.clientY - r.top) / r.height, 0, 1),
+      sw: r.width,
+    };
+  };
+  const startMove = (ev) => {
+    const start = { x: ev.clientX, y: ev.clientY, crop: { ...crop } };
+    drag((e) => {
+      const r = stage.getBoundingClientRect();
+      crop.x = clamp(start.crop.x + (e.clientX - start.x) / r.width, 0, 1 - start.crop.w);
+      crop.y = clamp(start.crop.y + (e.clientY - start.y) / r.height, 0, 1 - start.crop.h);
+      paint();
+    });
+  };
+  const startResize = (ev, corner) => {
+    const k = kFactor();
+    const west = corner.includes('w');
+    const north = corner.includes('n');
+    // The opposite corner stays fixed.
+    const ax = west ? crop.x + crop.w : crop.x;
+    const ay = north ? crop.y + crop.h : crop.y;
+    const maxW = west
+      ? north
+        ? Math.min(ax, ay / k)
+        : Math.min(ax, (1 - ay) / k)
+      : north
+        ? Math.min(1 - ax, ay / k)
+        : Math.min(1 - ax, (1 - ay) / k);
+    drag((e) => {
+      const p = stagePointer(e);
+      const wx = west ? ax - p.x : p.x - ax;
+      const wy = (north ? ay - p.y : p.y - ay) / k;
+      const minW = Math.min(maxW, 44 / p.sw);
+      const w = clamp(Math.max(wx, wy), minW, maxW);
+      const h = w * k;
+      crop.w = w;
+      crop.h = h;
+      crop.x = west ? ax - w : ax;
+      crop.y = north ? ay - h : ay;
+      paint();
+    });
+  };
+
+  const MAX_BYTES = 15 * 1024 * 1024;
+  const OK_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'];
+  const checkFile = (file) => {
+    const isImage = OK_TYPES.includes(file.type) || /\.(jpe?g|png|webp|avif)$/i.test(file.name);
+    if (!isImage) {
+      notify('Povolené jsou jen obrázky JPG, PNG, WebP a AVIF.', 'error');
+      return false;
+    }
+    if (file.size > MAX_BYTES) {
+      notify('Obrázek může mít nejvýše 15 MB. Vyber menší soubor.', 'error');
+      return false;
+    }
+    return true;
+  };
+  input.addEventListener('change', () => {
+    resetState();
+    const file = input.files && input.files[0];
+    if (!file) return;
+    if (!checkFile(file)) {
+      clearFile();
+      return;
+    }
+    if (dropTitle) dropTitle.textContent = file.name;
+    objectUrl = URL.createObjectURL(file);
+    img.onload = () => {
+      loaded = true;
+      crop = null;
+      openModal();
+    };
+    img.onerror = () => {
+      clearFile();
+      notify('Tento soubor se nepodařilo načíst jako obrázek.', 'error');
+    };
+    img.src = objectUrl;
+  });
+  replaceBtn?.addEventListener('click', () => {
+    showDrop(true);
+    input.click();
+  });
+  if (drop) {
+    const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+    drop.addEventListener('dragover', (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      drop.classList.add('is-drag');
+    });
+    drop.addEventListener('dragleave', (e) => {
+      if (drop.contains(e.relatedTarget)) return;
+      drop.classList.remove('is-drag');
+    });
+    drop.addEventListener('drop', (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      drop.classList.remove('is-drag');
+      const file = e.dataTransfer?.files?.[0];
+      if (!file) return;
+      try {
+        const dt = new DataTransfer();
+        dt.items.add(file);
+        input.files = dt.files;
+        input.dispatchEvent(new Event('change'));
+      } catch {}
+    });
+  }
+  frame.addEventListener('pointerdown', (ev) => {
+    if (!crop || ev.button > 0) return;
+    ev.preventDefault();
+    const handle = ev.target.closest('[data-crop-handle]');
+    if (handle) startResize(ev, handle.dataset.cropHandle || 'se');
+    else startMove(ev);
+  });
+  applyBtn?.addEventListener('click', applyCrop);
+  cancelBtn?.addEventListener('click', () => {
+    if (saved) {
+      crop = { ...saved };
+      closeModal();
+    } else {
+      clearFile();
+      closeModal();
+    }
+  });
+  reopen?.addEventListener('click', () => {
+    if (saved) crop = { ...saved };
+    openModal();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !modal.hidden) {
+      e.preventDefault();
+      cancelBtn?.click();
+    }
+  });
+  window.addEventListener('resize', () => {
+    if (!modal.hidden) fitStage();
+  });
+})();
 
 /* ---------- Redakce: full document editor ---------- */
 (function setupDocEditor() {
@@ -2161,6 +2518,78 @@ if (matchMedia('(hover:hover)').matches && !mq.matches) {
       }
     } else if (!root.hidden) {
       hideEditor();
+    }
+  });
+})();
+
+/* ---------- Redakce: confirmation popup ---------- */
+(function setupConfirm() {
+  const modal = $('[data-confirm-modal]');
+  if (!modal) return;
+  const box = modal.querySelector('.confirm-box');
+  const labelEl = modal.querySelector('[data-confirm-label]');
+  const titleEl = modal.querySelector('[data-confirm-title]');
+  const textEl = modal.querySelector('[data-confirm-text]');
+  const okBtn = modal.querySelector('[data-confirm-ok]');
+  const cancelBtn = modal.querySelector('[data-confirm-cancel]');
+  if (!box || !okBtn || !cancelBtn) return;
+  let pendingForm = null;
+  let lastFocus = null;
+  const isOpen = () => modal.classList.contains('is-open');
+
+  const open = (form) => {
+    pendingForm = form;
+    lastFocus = document.activeElement;
+    const danger = form.dataset.confirm === 'danger';
+    box.dataset.kind = danger ? 'danger' : 'publish';
+    if (labelEl) labelEl.textContent = danger ? 'Smazání' : 'Zveřejnění';
+    if (titleEl) titleEl.textContent = form.dataset.confirmTitle || 'Potvrdit akci?';
+    if (textEl) textEl.textContent = form.dataset.confirmText || '';
+    okBtn.textContent = form.dataset.confirmLabel || 'Potvrdit';
+    okBtn.classList.toggle('danger', danger);
+    okBtn.classList.toggle('blue', !danger);
+    modal.classList.add('is-open');
+    document.documentElement.classList.add('crop-lock');
+    cancelBtn.focus();
+  };
+
+  const close = (restore = true) => {
+    modal.classList.remove('is-open');
+    document.documentElement.classList.remove('crop-lock');
+    pendingForm = null;
+    if (restore) lastFocus?.focus?.();
+  };
+
+  document.addEventListener('submit', (e) => {
+    const form = e.target;
+    if (!(form instanceof HTMLFormElement) || !form.dataset.confirm) return;
+    e.preventDefault();
+    open(form);
+  });
+
+  okBtn.addEventListener('click', () => {
+    const form = pendingForm;
+    if (!form) return;
+    close(false);
+    form.submit();
+  });
+
+  cancelBtn.addEventListener('click', () => close());
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) close();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (!isOpen()) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      close();
+      return;
+    }
+    if (e.key === 'Tab') {
+      const items = [cancelBtn, okBtn];
+      const i = items.indexOf(document.activeElement);
+      e.preventDefault();
+      items[(i + (e.shiftKey ? items.length - 1 : 1)) % items.length].focus();
     }
   });
 })();

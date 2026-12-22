@@ -18,7 +18,7 @@ import { findIssueByNumber } from './content';
 import { SECTIONS } from './staticContent';
 import { monday, pragueLocalToDate } from './dates';
 import { field } from './forms';
-import { saveUploadedImage } from './uploads';
+import { parseCropRect, saveUploadedImage } from './uploads';
 
 export const ADMIN_KINDS = ['article', 'term', 'poll'] as const;
 export type AdminKind = (typeof ADMIN_KINDS)[number];
@@ -124,7 +124,8 @@ export async function collectPayload(
     if (photo && typeof photo !== 'string' && photo.size > 0) {
       const alt = field(fd, 'alt');
       if (!alt) throw new Error('Doplň popis fotografie.');
-      const url = await saveUploadedImage(photo);
+      const crop = parseCropRect(field(fd, 'cropX'), field(fd, 'cropY'), field(fd, 'cropW'), field(fd, 'cropH'));
+      const url = await saveUploadedImage(photo, crop);
       const [img] = await db
         .insert(images)
         .values({ kind: 'upload', url, alt })

@@ -1,7 +1,7 @@
 ---
 import Base from '../layouts/Base.astro';
 import Icon from './Icon.astro';
-import { getAdminData } from '../lib/content';
+import { getAdminData, getImageById } from '../lib/content';
 import { getDraftsForStaff, type DraftPayload } from '../lib/adminSave';
 import { asAdminRole, listAdminGrants, roleLabel } from '../lib/admins';
 import { fmtDate } from '../lib/dates';
@@ -54,6 +54,7 @@ type ArticleEdit = {
   body: string;
   sourceNote: string;
   coverDesc: string;
+  coverSrc: string;
   issueNumber: number | null;
 };
 type TermEdit = { slug: string; title: string; date: string; area: string; lead: string; example: string };
@@ -86,6 +87,8 @@ let pollEdit: PollEdit | null = null;
 if (draftMode) {
   if (formKind === 'article') {
     const issue = pStr('issue');
+    const coverId = typeof draftPayload.coverId === 'number' ? draftPayload.coverId : null;
+    const cover = coverId ? await getImageById(coverId) : null;
     articleEdit = {
       slug: pStr('editSlug'),
       title: pStr('title'),
@@ -96,6 +99,7 @@ if (draftMode) {
       body: pStr('body'),
       sourceNote: pStr('sources'),
       coverDesc: pStr('alt'),
+      coverSrc: cover?.url ?? '',
       issueNumber: issue ? Number(issue) : null,
     };
   }
@@ -150,6 +154,7 @@ if (draftMode) {
           .join('\n'),
         sourceNote: a.sourceNote ?? '',
         coverDesc: a.coverDesc,
+        coverSrc: a.coverSrc,
         issueNumber: a.issueNumber,
       };
     }
@@ -243,7 +248,14 @@ const submitLabel = draftMode
                               <a class="btn" href={`/redakce/draft?edit=${d.id}`}>Upravit</a>
                             )}
                             {isSuper && !mine && (
-                              <form method="post" action="/api/admin/draft">
+                              <form
+                                method="post"
+                                action="/api/admin/draft"
+                                data-confirm="publish"
+                                data-confirm-title="Zveřejnit návrh?"
+                                data-confirm-text={`Návrh „${draftSummary(d)}“ se hned objeví na webu.`}
+                                data-confirm-label="Publikovat"
+                              >
                                 <input type="hidden" name="draftId" value={d.id} />
                                 <input type="hidden" name="action" value="publish" />
                                 <button class="btn blue" type="submit">Publikovat</button>
@@ -251,7 +263,14 @@ const submitLabel = draftMode
                             )}
                             {isSuper && mine && <small>Ke zveřejnění musí návrh schválit jiný hlavní admin.</small>}
                             {isSuper && (
-                              <form method="post" action="/api/admin/draft">
+                              <form
+                                method="post"
+                                action="/api/admin/draft"
+                                data-confirm="danger"
+                                data-confirm-title="Smazat návrh?"
+                                data-confirm-text={`Návrh „${draftSummary(d)}“ se nenávratně smaže.`}
+                                data-confirm-label="Smazat návrh"
+                              >
                                 <input type="hidden" name="draftId" value={d.id} />
                                 <input type="hidden" name="action" value="reject" />
                                 <button class="btn" type="submit">Smazat návrh</button>
@@ -391,10 +410,46 @@ const submitLabel = draftMode
                   Poznámka ke zdrojům
                   <input name="sources" type="text" value={articleEdit?.sourceNote ?? ''} />
                 </label>
-                <label>
-                  Fotografie JPG, PNG nebo WebP do 2 MB
-                  <input name="photo" type="file" accept="image/jpeg,image/png,image/webp" />
-                </label>
+                <div class="photo-field">
+                  <span class="photo-field-label">Fotografie</span>
+                  {articleEdit?.coverSrc && (
+                    <div class="cover-current-box" data-cover-current>
+                      <figure class="cover-current">
+                        <img src={articleEdit.coverSrc} alt={articleEdit.coverDesc} />
+                        <figcaption>Nynější fotografie</figcaption>
+                      </figure>
+                      <button type="button" class="btn" data-photo-replace>Nahradit fotografii</button>
+                    </div>
+                  )}
+                  <label class="photo-drop" data-photo-drop hidden={!!articleEdit?.coverSrc}>
+                    <input
+                      class="photo-drop-input"
+                      name="photo"
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/avif"
+                      data-photo-input
+                    />
+                    <span class="photo-drop-icon" aria-hidden="true"><Icon name="plus" /></span>
+                    <span class="photo-drop-text">
+                      <strong data-photo-drop-title>Vybrat fotografii</strong>
+                      <small>Klikni nebo přetáhni soubor sem · JPG, PNG, WebP, AVIF · max. 15 MB</small>
+                    </span>
+                  </label>
+                  <p class="photo-field-hint" data-photo-hint hidden={!!articleEdit?.coverSrc}>
+                    Po výběru se otevře oříznutí na formát karty na homepage (1,52 : 1).
+                  </p>
+                </div>
+                <div class="photo-crop" data-photo-panel hidden>
+                  <figure class="photo-preview">
+                    <canvas width="748" height="492" data-photo-preview aria-label="Náhled oříznuté fotografie"></canvas>
+                    <figcaption>Náhled karty na homepage (1,52 : 1)</figcaption>
+                  </figure>
+                  <button type="button" class="btn" data-crop-reopen>Změnit oříznutí</button>
+                  <input type="hidden" name="cropX" data-crop-x />
+                  <input type="hidden" name="cropY" data-crop-y />
+                  <input type="hidden" name="cropW" data-crop-w />
+                  <input type="hidden" name="cropH" data-crop-h />
+                </div>
                 <label>
                   Popis fotografie
                   <input name="alt" type="text" value={articleEdit?.coverDesc ?? ''} />
@@ -457,6 +512,30 @@ const submitLabel = draftMode
               editParam && Object.hasOwn(RECORD_TABS, tab) && <a href={`/redakce/${tab}`}>Zrušit úpravy</a>
             )}
           </form>
+
+          {formKind === 'article' && (
+            <div class="crop-modal" data-crop-modal role="dialog" aria-modal="true" aria-labelledby="crop-modal-title" hidden>
+              <div class="crop-panel">
+                <div class="crop-head">
+                  <h2 id="crop-modal-title">Oříznout fotografii</h2>
+                  <p>Tažením obdélník posuneš. Tažením za roh ho zvětšíš nebo zmenšíš. Poměr stran zůstane 1,52 : 1.</p>
+                </div>
+                <div class="crop-stage" data-crop-stage>
+                  <img data-crop-image alt="" draggable="false" />
+                  <div class="crop-frame" data-crop-frame>
+                    <span class="crop-handle" data-crop-handle="nw" />
+                    <span class="crop-handle" data-crop-handle="ne" />
+                    <span class="crop-handle" data-crop-handle="sw" />
+                    <span class="crop-handle" data-crop-handle="se" />
+                  </div>
+                </div>
+                <div class="crop-foot">
+                  <button type="button" class="btn" data-crop-cancel>Zrušit</button>
+                  <button type="button" class="btn blue" data-crop-apply>Použít oříznutí</button>
+                </div>
+              </div>
+            </div>
+          )}
 
           {formKind === 'article' && (
             <div class="doc-editor" id="doc-editor" role="dialog" aria-modal="true" aria-label="Editor článku" hidden>
@@ -533,12 +612,26 @@ const submitLabel = draftMode
 
           {draftMode && isSuper && draftEdit!.createdById !== user!.id && (
             <div class="draft-actions">
-              <form method="post" action="/api/admin/draft">
+              <form
+                method="post"
+                action="/api/admin/draft"
+                data-confirm="publish"
+                data-confirm-title="Zveřejnit návrh?"
+                data-confirm-text={`Návrh „${draftSummary(draftEdit!)}“ se hned objeví na webu.`}
+                data-confirm-label="Publikovat"
+              >
                 <input type="hidden" name="draftId" value={draftEdit!.id} />
                 <input type="hidden" name="action" value="publish" />
                 <button class="btn blue" type="submit">Publikovat</button>
               </form>
-              <form method="post" action="/api/admin/draft">
+              <form
+                method="post"
+                action="/api/admin/draft"
+                data-confirm="danger"
+                data-confirm-title="Smazat návrh?"
+                data-confirm-text={`Návrh „${draftSummary(draftEdit!)}“ se nenávratně smaže.`}
+                data-confirm-label="Smazat návrh"
+              >
                 <input type="hidden" name="draftId" value={draftEdit!.id} />
                 <input type="hidden" name="action" value="reject" />
                 <button class="btn" type="submit">Smazat návrh</button>
@@ -626,6 +719,21 @@ const submitLabel = draftMode
             <a href={`/redakce/poll?edit=${encodeURIComponent(p.week)}`}>Upravit</a>
           </div>
         ))}
+        </div>
+      </div>
+    </div>
+  )}
+  {isStaff && (
+    <div class="confirm" data-confirm-modal>
+      <div class="confirm-box" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+        <div class="confirm-copy">
+          <span class="confirm-label" data-confirm-label>Potvrzení</span>
+          <h2 class="confirm-title" id="confirm-title" data-confirm-title></h2>
+          <p class="confirm-text" id="confirm-text" data-confirm-text></p>
+        </div>
+        <div class="confirm-actions">
+          <button type="button" class="btn" data-confirm-cancel>Zrušit</button>
+          <button type="button" class="btn blue" data-confirm-ok>Potvrdit</button>
         </div>
       </div>
     </div>

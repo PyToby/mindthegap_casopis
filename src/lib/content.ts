@@ -371,6 +371,11 @@ export async function getIssuesWithPolls(userId: string | null = null) {
   return { issues: issueList, items };
 }
 
+export async function getImageById(id: number): Promise<{ url: string; alt: string } | null> {
+  const row = (await db.select().from(images).where(eq(images.id, id)).limit(1))[0];
+  return row ? { url: row.url ?? '', alt: row.alt } : null;
+}
+
 export async function getAdminData() {
   const articleList = await getArticles({ includeDrafts: true });
   const termList = await getTermList();

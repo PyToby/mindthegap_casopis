@@ -18,6 +18,9 @@ const related = all
   .slice(0, 3);
 const tableData = (data: unknown) =>
   data as { caption?: string; header?: boolean; rows?: string[][] } | null;
+const photo =
+  article.pic ??
+  (article.coverSrc ? { src: article.coverSrc, desc: article.coverDesc, creditUrl: null } : null);
 ---
 <Base title={article.title} active={article.cat} common={common} user={user}>
   <div class="progress"></div>
@@ -33,12 +36,12 @@ const tableData = (data: unknown) =>
         <button type="button" data-do="copy">Kopírovat odkaz</button>
       </div>
     </div>
-    {article.pic && (
+    {photo && (
       <div class="photo large">
         <img
           referrerpolicy="no-referrer"
-          src={article.pic.src}
-          alt={article.pic.desc}
+          src={photo.src}
+          alt={photo.desc}
           onerror="this.parentElement.hidden=true"
         />
       </div>
@@ -77,8 +80,8 @@ const tableData = (data: unknown) =>
           <a target="_blank" rel="noopener noreferrer" href={r.url}>{r.title} ↗</a>
         ))}
         {article.sourceNote && <span>{article.sourceNote}</span>}
-        {article.pic?.creditUrl && (
-          <a target="_blank" rel="noopener noreferrer" href={article.pic.creditUrl}>Fotografie · {article.pic.desc} ↗</a>
+        {photo?.creditUrl && (
+          <a target="_blank" rel="noopener noreferrer" href={photo.creditUrl}>Fotografie · {photo.desc} ↗</a>
         )}
       </div>
     </div>
