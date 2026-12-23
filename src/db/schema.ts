@@ -2,6 +2,7 @@ import {
   boolean,
   check,
   date,
+  index,
   integer,
   jsonb,
   pgTable,
@@ -11,6 +12,7 @@ import {
   uniqueIndex,
   uuid,
   varchar,
+  type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
@@ -144,6 +146,49 @@ export const articleSources = pgTable(
   },
   (t) => [uniqueIndex('uq_article_source').on(t.articleId, t.sourceId)],
 );
+
+export const discussionMessages = pgTable(
+  'discussion_messages',
+  {
+    id: serial('id').primaryKey(),
+    articleId: integer('article_id')
+      .notNull()
+      .references(() => articles.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    parentId: integer('parent_id').references((): AnyPgColumn => discussionMessages.id, {
+      onDelete: 'cascade',
+    }),
+    body: text('body').notNull(),
+    ...timestamps,
+  },
+  (t) => [
+    index('idx_discussion_message_article').on(t.articleId, t.createdAt),
+    index('idx_discussion_message_parent').on(t.parentId),
+  ],
+);
+
+export const discussionLikes = pgTable(
+  'discussion_likes',
+  {
+    id: serial('id').primaryKey(),
+    messageId: integer('message_id')
+      .notNull()
+      .references(() => discussionMessages.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('uq_discussion_like').on(t.messageId, t.userId)],
+);
+
+export const rateLimits = pgTable('rate_limits', {
+  key: text('key').primaryKey(),
+  count: integer('count').notNull().default(0),
+  resetAt: timestamp('reset_at', { withTimezone: true }).notNull(),
+});
 
 export const terms = pgTable('terms', {
   id: serial('id').primaryKey(),

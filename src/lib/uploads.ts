@@ -108,7 +108,8 @@ async function uploadToSupabase(name: string, bytes: Buffer, url: string, key: s
       Authorization: `Bearer ${key}`,
       apikey: key,
       'Content-Type': 'image/webp',
-      'Cache-Control': 'public, max-age=31536000, immutable',
+      // Supabase Storage reads this as cacheControl in seconds for the public object.
+      'cache-control': '31536000',
     },
     body: new Blob([new Uint8Array(bytes)], { type: 'image/webp' }),
   });

@@ -4,7 +4,6 @@ dist/
 .wrangler/
 .env
 .dev.vars
-uploads/
 *.log
 .DS_Store
 .freebuff

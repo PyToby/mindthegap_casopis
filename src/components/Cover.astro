@@ -3,14 +3,17 @@ import type { ArticleView } from '../lib/content';
 
 const { article, featured = false } = Astro.props as { article: ArticleView; featured?: boolean };
 ---
-<div class="photo cover" title={article.coverDesc}>
-  <img
-    src={article.coverSrc}
-    alt={article.coverDesc}
-    width="374"
-    height="246"
-    fetchpriority={featured ? 'high' : undefined}
-    loading={featured ? undefined : 'lazy'}
-    decoding="async"
-  />
-</div>
+{article.coverSrc && (
+  <div class="photo cover" title={article.coverDesc}>
+    <img
+      src={article.coverSrc}
+      alt={article.coverDesc}
+      width="374"
+      height="246"
+      fetchpriority={featured ? 'high' : undefined}
+      loading={featured ? undefined : 'lazy'}
+      decoding="async"
+      onerror="this.parentElement.hidden=true"
+    />
+  </div>
+)}

@@ -1,5 +1,5 @@
 import { alias } from 'drizzle-orm/pg-core';
-import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, lte, ne, sql } from 'drizzle-orm';
 import { db } from '../db';
 import {
   articleBlocks,
@@ -7,7 +7,6 @@ import {
   articles,
   authors,
   images,
-  newsletterSubscribers,
   pollOptions,
   polls,
   pollVotes,
@@ -98,13 +97,45 @@ export function readTime(lead: string, blocks: BlockView[]): string {
   return `${Math.max(1, Math.ceil(words.length / 145))} min čtení`;
 }
 
-export async function getArticles(opts: { includeDrafts?: boolean; now?: Date } = {}): Promise<
-  ArticleView[]
-> {
+export type ArticleFilters = {
+  includeDrafts?: boolean;
+  now?: Date;
+  section?: string;
+  authorId?: number;
+  issueNumber?: number;
+  slug?: string;
+  excludeId?: number;
+  preferSection?: string;
+  from?: string;
+  to?: string;
+  limit?: number;
+};
+
+export async function getArticles(opts: ArticleFilters = {}): Promise<ArticleView[]> {
   const cover = alias(images, 'cover_img');
   const photo = alias(images, 'photo_img');
   const now = opts.now ?? new Date();
-  const rows = await db
+  const conditions = [];
+  if (!opts.includeDrafts) {
+    conditions.push(eq(articles.isDraft, false), lte(articles.publishedAt, now));
+  }
+  if (opts.section) conditions.push(eq(articles.sectionKey, opts.section));
+  if (opts.authorId != null) conditions.push(eq(articles.authorId, opts.authorId));
+  if (opts.issueNumber != null) conditions.push(eq(articles.issueNumber, opts.issueNumber));
+  if (opts.slug) conditions.push(eq(articles.slug, opts.slug));
+  if (opts.excludeId != null) conditions.push(ne(articles.id, opts.excludeId));
+  const dayRe = /^\d{4}-\d{2}-\d{2}$/;
+  if (opts.from && dayRe.test(opts.from)) {
+    conditions.push(
+      sql`(${articles.publishedAt} AT TIME ZONE 'Europe/Prague')::date >= ${opts.from}::date`,
+    );
+  }
+  if (opts.to && dayRe.test(opts.to)) {
+    conditions.push(
+      sql`(${articles.publishedAt} AT TIME ZONE 'Europe/Prague')::date <= ${opts.to}::date`,
+    );
+  }
+  const query = db
     .select({
       id: articles.id,
       slug: articles.slug,
@@ -130,32 +161,37 @@ export async function getArticles(opts: { includeDrafts?: boolean; now?: Date } 
     .leftJoin(users, eq(users.id, authors.userId))
     .leftJoin(cover, eq(cover.id, articles.coverId))
     .leftJoin(photo, eq(photo.id, articles.photoId))
-    .orderBy(desc(articles.publishedAt), desc(articles.id));
+    .where(conditions.length ? and(...conditions) : undefined)
+    .orderBy(
+      ...(opts.preferSection
+        ? [sql`case when ${articles.sectionKey} = ${opts.preferSection} then 0 else 1 end`]
+        : []),
+      desc(articles.publishedAt),
+      desc(articles.id),
+    );
 
-  const visible = opts.includeDrafts
-    ? rows
-    : rows.filter((r) => !r.isDraft && r.publishedAt.getTime() <= now.getTime());
+  const rows = opts.limit ? await query.limit(opts.limit) : await query;
+  if (rows.length === 0) return [];
+  const ids = rows.map((r) => r.id);
 
-  if (visible.length === 0) return [];
-  const ids = visible.map((r) => r.id);
-
-  const blocks = await db
-    .select()
-    .from(articleBlocks)
-    .where(inArray(articleBlocks.articleId, ids))
-    .orderBy(asc(articleBlocks.articleId), asc(articleBlocks.position));
-
-  const refs = await db
-    .select({
-      articleId: articleSources.articleId,
-      position: articleSources.position,
-      title: sources.title,
-      url: sources.url,
-    })
-    .from(articleSources)
-    .innerJoin(sources, eq(sources.id, articleSources.sourceId))
-    .where(inArray(articleSources.articleId, ids))
-    .orderBy(asc(articleSources.articleId), asc(articleSources.position));
+  const [blocks, refs] = await Promise.all([
+    db
+      .select()
+      .from(articleBlocks)
+      .where(inArray(articleBlocks.articleId, ids))
+      .orderBy(asc(articleBlocks.articleId), asc(articleBlocks.position)),
+    db
+      .select({
+        articleId: articleSources.articleId,
+        position: articleSources.position,
+        title: sources.title,
+        url: sources.url,
+      })
+      .from(articleSources)
+      .innerJoin(sources, eq(sources.id, articleSources.sourceId))
+      .where(inArray(articleSources.articleId, ids))
+      .orderBy(asc(articleSources.articleId), asc(articleSources.position)),
+  ]);
 
   const blocksBy: Record<number, BlockView[]> = {};
   for (const b of blocks) {
@@ -166,7 +202,7 @@ export async function getArticles(opts: { includeDrafts?: boolean; now?: Date } 
     (refsBy[r.articleId] ??= []).push({ title: r.title, url: r.url });
   }
 
-  return visible.map((r) => {
+  return rows.map((r) => {
     const blockList = blocksBy[r.id] ?? [];
     return {
       id: r.id,
@@ -263,55 +299,139 @@ export async function getIssues(): Promise<IssueView[]> {
   return list;
 }
 
-export async function findIssue(id: string): Promise<IssueView | null> {
-  const all = await getIssues();
-  return all.find((i) => i.id === id) ?? null;
-}
-
 export async function findIssueByNumber(n: number): Promise<IssueView | null> {
   const all = await getIssues();
   return all.find((i) => i.number === n) ?? null;
 }
 
+type PollRow = typeof polls.$inferSelect;
+
+function autoPollValues(wk: string) {
+  let title = 'Anketa týdne';
+  let optionTexts: string[] = ['Ano', 'Ne'];
+  if (POLL_QUESTIONS.length > 0) {
+    const i = Math.round((midnight(wk) - midnight(ISSUE_START)) / (7 * DAY_MS));
+    const tpl = POLL_QUESTIONS[((i % POLL_QUESTIONS.length) + POLL_QUESTIONS.length) % POLL_QUESTIONS.length];
+    title = tpl.question;
+    optionTexts = tpl.options;
+  }
+  return {
+    weekStart: wk,
+    title,
+    startAt: pragueLocalToDate(`${wk}T00:00`),
+    endAt: pragueLocalToDate(`${addDays(wk, 6)}T23:59`),
+    isAuto: true,
+    optionTexts,
+  };
+}
+
+/** Load options, vote counts and the user's own vote for many polls with three queries. */
+async function loadPollViews(pollRows: PollRow[], userId: string | null): Promise<PollView[]> {
+  if (pollRows.length === 0) return [];
+  const ids = pollRows.map((p) => p.id);
+  const [optRows, countRows, mineRows] = await Promise.all([
+    db
+      .select()
+      .from(pollOptions)
+      .where(inArray(pollOptions.pollId, ids))
+      .orderBy(asc(pollOptions.pollId), asc(pollOptions.position)),
+    db
+      .select({
+        pollId: pollVotes.pollId,
+        optionId: pollVotes.optionId,
+        votes: sql<number>`count(*)::int`,
+      })
+      .from(pollVotes)
+      .where(inArray(pollVotes.pollId, ids))
+      .groupBy(pollVotes.pollId, pollVotes.optionId),
+    userId
+      ? db
+          .select({ pollId: pollVotes.pollId, optionId: pollVotes.optionId })
+          .from(pollVotes)
+          .where(and(inArray(pollVotes.pollId, ids), eq(pollVotes.userId, userId)))
+      : Promise.resolve([] as { pollId: number; optionId: number }[]),
+  ]);
+  const optsBy = new Map<number, typeof optRows>();
+  for (const o of optRows) {
+    const list = optsBy.get(o.pollId) ?? [];
+    list.push(o);
+    optsBy.set(o.pollId, list);
+  }
+  const countsBy = new Map<number, Map<number, number>>();
+  const totalBy = new Map<number, number>();
+  for (const c of countRows) {
+    let counts = countsBy.get(c.pollId);
+    if (!counts) countsBy.set(c.pollId, (counts = new Map()));
+    counts.set(c.optionId, c.votes);
+    totalBy.set(c.pollId, (totalBy.get(c.pollId) ?? 0) + c.votes);
+  }
+  const mineBy = new Map<number, number>();
+  for (const v of mineRows) mineBy.set(v.pollId, v.optionId);
+  const now = Date.now();
+  return pollRows.map((pollRow) => {
+    const total = totalBy.get(pollRow.id) ?? 0;
+    const counts = countsBy.get(pollRow.id);
+    return {
+      id: pollRow.id,
+      week: pollRow.weekStart,
+      title: pollRow.title,
+      start: toPragueIso(pollRow.startAt),
+      end: toPragueIso(pollRow.endAt),
+      options: (optsBy.get(pollRow.id) ?? []).map((o) => {
+        const votes = counts?.get(o.id) ?? 0;
+        return {
+          id: o.id,
+          text: o.text,
+          votes,
+          percent: total ? Math.round((votes / total) * 100) : 0,
+        };
+      }),
+      total,
+      isOpen: pollRow.startAt.getTime() <= now && pollRow.endAt.getTime() >= now,
+      mine: mineBy.get(pollRow.id) ?? null,
+    };
+  });
+}
+
 async function loadPoll(pollId: number, userId: string | null): Promise<PollView | null> {
   const pollRow = (await db.select().from(polls).where(eq(polls.id, pollId)).limit(1))[0];
   if (!pollRow) return null;
-  const optRows = await db
-    .select()
-    .from(pollOptions)
-    .where(eq(pollOptions.pollId, pollId))
-    .orderBy(asc(pollOptions.position));
-  const voteRows = await db
-    .select({ optionId: pollVotes.optionId, userId: pollVotes.userId })
-    .from(pollVotes)
-    .where(eq(pollVotes.pollId, pollId));
-  const counts = new Map<number, number>();
-  let mine: number | null = null;
-  for (const v of voteRows) {
-    counts.set(v.optionId, (counts.get(v.optionId) ?? 0) + 1);
-    if (userId && v.userId === userId) mine = v.optionId;
-  }
-  const total = voteRows.length;
-  const now = Date.now();
-  return {
-    id: pollRow.id,
-    week: pollRow.weekStart,
-    title: pollRow.title,
-    start: toPragueIso(pollRow.startAt),
-    end: toPragueIso(pollRow.endAt),
-    options: optRows.map((o) => {
-      const votes = counts.get(o.id) ?? 0;
-      return {
-        id: o.id,
-        text: o.text,
-        votes,
-        percent: total ? Math.round((votes / total) * 100) : 0,
-      };
-    }),
-    total,
-    isOpen: pollRow.startAt.getTime() <= now && pollRow.endAt.getTime() >= now,
-    mine,
-  };
+  const [view] = await loadPollViews([pollRow], userId);
+  return view ?? null;
+}
+
+/** Return polls for the given weeks, creating any automatic polls that are missing. */
+async function ensurePolls(weeks: string[]): Promise<PollRow[]> {
+  if (weeks.length === 0) return [];
+  const existing = await db.select().from(polls).where(inArray(polls.weekStart, weeks));
+  const have = new Set(existing.map((p) => p.weekStart));
+  const missing = weeks.filter((w) => !have.has(w));
+  if (missing.length === 0) return existing;
+  const prepared = missing.map((wk) => autoPollValues(wk));
+  const inserted = await db
+    .insert(polls)
+    .values(
+      prepared.map((p) => ({
+        weekStart: p.weekStart,
+        title: p.title,
+        startAt: p.startAt,
+        endAt: p.endAt,
+        isAuto: p.isAuto,
+      })),
+    )
+    .onConflictDoNothing({ target: polls.weekStart })
+    .returning();
+  const optionValues = inserted.flatMap((row) => {
+    const prep = prepared.find((p) => p.weekStart === row.weekStart);
+    if (!prep) return [];
+    return prep.optionTexts.map((text, position) => ({
+      pollId: row.id,
+      position,
+      text: text.slice(0, 120),
+    }));
+  });
+  if (optionValues.length > 0) await db.insert(pollOptions).values(optionValues);
+  return db.select().from(polls).where(inArray(polls.weekStart, weeks));
 }
 
 /** Return the poll for a week (Monday date). Creates the automatic poll from the question bank if missing. */
@@ -319,28 +439,12 @@ export async function getOrCreatePoll(week: string, userId: string | null = null
   const wk = monday(week);
   const existing = (await db.select().from(polls).where(eq(polls.weekStart, wk)).limit(1))[0];
   if (existing) {
-    return (await loadPoll(existing.id, userId))!;
+    return (await loadPollViews([existing], userId))[0]!;
   }
-
-  let title = 'Anketa týdne';
-  let optionTexts: string[] = ['Ano', 'Ne'];
-
-  if (POLL_QUESTIONS.length > 0) {
-    const i = Math.round((midnight(wk) - midnight(ISSUE_START)) / (7 * DAY_MS));
-    const tpl = POLL_QUESTIONS[((i % POLL_QUESTIONS.length) + POLL_QUESTIONS.length) % POLL_QUESTIONS.length];
-    title = tpl.question;
-    optionTexts = tpl.options;
-  }
-
+  const { optionTexts, ...values } = autoPollValues(wk);
   const inserted = await db
     .insert(polls)
-    .values({
-      weekStart: wk,
-      title,
-      startAt: pragueLocalToDate(`${wk}T00:00`),
-      endAt: pragueLocalToDate(`${addDays(wk, 6)}T23:59`),
-      isAuto: true,
-    })
+    .values(values)
     .onConflictDoNothing({ target: polls.weekStart })
     .returning();
 
@@ -363,10 +467,15 @@ export async function getCurrentWeekPoll(userId: string | null = null): Promise<
 
 export async function getIssuesWithPolls(userId: string | null = null) {
   const issueList = await getIssues();
+  const rows = await ensurePolls(issueList.map((issue) => issue.id));
+  const views = await loadPollViews(rows, userId);
+  const byWeek = new Map(views.map((v) => [v.week, v]));
   const reversed = [...issueList].reverse();
   const items = [];
   for (const issue of reversed) {
-    items.push({ issue, poll: await getOrCreatePoll(issue.id, userId) });
+    const poll = byWeek.get(issue.id);
+    if (!poll) throw new Error('Anketu se nepodařilo vytvořit.');
+    items.push({ issue, poll });
   }
   return { issues: issueList, items };
 }
@@ -391,14 +500,8 @@ export async function getAdminData() {
   const authorIdByUser = new Map<string, number>();
   for (const a of authorRows) if (a.userId) authorIdByUser.set(a.userId, a.id);
   const issueList = await getIssues();
-  const pollRows = await db
-    .select({ week: polls.weekStart })
-    .from(polls)
-    .orderBy(desc(polls.weekStart));
-  const pollList: PollView[] = [];
-  for (const r of pollRows) {
-    pollList.push(await getOrCreatePoll(r.week));
-  }
+  const pollRows = await db.select().from(polls).orderBy(desc(polls.weekStart));
+  const pollList: PollView[] = await loadPollViews(pollRows, null);
   return {
     articles: articleList,
     terms: termList,
@@ -415,22 +518,6 @@ export async function getAdminData() {
   };
 }
 
-export async function getVoteCounts() {
-  const rows = await db
-    .select({
-      pollId: pollVotes.pollId,
-      optionId: pollVotes.optionId,
-      votes: sql<number>`count(*)::int`,
-    })
-    .from(pollVotes)
-    .groupBy(pollVotes.pollId, pollVotes.optionId);
-  const out: Record<number, Record<number, number>> = {};
-  for (const r of rows) {
-    (out[r.pollId] ??= {})[r.optionId] = r.votes;
-  }
-  return out;
-}
-
 export async function getUserVotes(userId: string) {
   return db
     .select({ week: polls.weekStart, title: polls.title })
@@ -438,17 +525,6 @@ export async function getUserVotes(userId: string) {
     .innerJoin(polls, eq(polls.id, pollVotes.pollId))
     .where(eq(pollVotes.userId, userId))
     .orderBy(desc(polls.weekStart));
-}
-
-export async function getSubscribed(email: string): Promise<boolean> {
-  const rows = await db
-    .select({ id: newsletterSubscribers.id })
-    .from(newsletterSubscribers)
-    .where(
-      and(eq(newsletterSubscribers.email, email.toLowerCase()), eq(newsletterSubscribers.isActive, true)),
-    )
-    .limit(1);
-  return rows.length > 0;
 }
 
 export function normalizeText(s: string): string {

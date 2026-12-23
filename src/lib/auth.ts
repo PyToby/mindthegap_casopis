@@ -72,9 +72,14 @@ export async function getSessionUser(cookies: AstroCookies): Promise<SessionUser
       username: users.username,
       adminRole: users.adminRole,
       isAdmin: users.isAdmin,
+      subscriberId: newsletterSubscribers.id,
     })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
+    .leftJoin(
+      newsletterSubscribers,
+      and(eq(newsletterSubscribers.email, users.email), eq(newsletterSubscribers.isActive, true)),
+    )
     .where(and(eq(sessions.token, token), gt(sessions.expiresAt, new Date())))
     .limit(1);
   const row = rows[0];
@@ -86,7 +91,7 @@ export async function getSessionUser(cookies: AstroCookies): Promise<SessionUser
     username: row.username,
     adminRole: role,
     isAdmin: role != null,
-    subscribed: false,
+    subscribed: row.subscriberId != null,
   };
 }
 
@@ -101,4 +106,9 @@ export async function destroySession(cookies: AstroCookies): Promise<void> {
   const token = cookies.get(SESSION_COOKIE)?.value;
   if (token) await db.delete(sessions).where(eq(sessions.token, token));
   cookies.delete(SESSION_COOKIE, { path: '/' });
+}
+
+/** Remove every session of a user (used after a password change). */
+export async function deleteUserSessions(userId: string): Promise<void> {
+  await db.delete(sessions).where(eq(sessions.userId, userId));
 }

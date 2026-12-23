@@ -2,7 +2,6 @@
 import type { Common } from '../lib/page';
 import type { SessionUser } from '../lib/auth';
 import { fmtDate } from '../lib/dates';
-import { getSubscribed } from '../lib/content';
 import Icon from '../components/Icon.astro';
 
 const { title = '', active = '', common, user = null } = Astro.props as {
@@ -22,9 +21,8 @@ const okMsg = searchParams.get('newsletter') === 'ok' ? 'Zájem o odběr uložen
 const toast = errorMsg || savedMsg || okMsg || '';
 const toastKind = toast ? (errorMsg ? 'error' : 'success') : '';
 const grid = issues.slice(-52);
-const subscribed = user
-  ? await getSubscribed(user.email)
-  : Astro.cookies.get('mtg_nl')?.value === '1';
+const subscribed = user ? user.subscribed : Astro.cookies.get('mtg_nl')?.value === '1';
+const isAdminPath = Astro.url.pathname.startsWith('/redakce');
 const loginHref = user ? '/ucet' : '/prihlasit';
 const loginText = user ? 'Můj účet' : 'Přihlásit se';
 ---
@@ -43,6 +41,8 @@ const loginText = user ? 'Můj účet' : 'Přihlásit se';
         document.documentElement.dataset.theme = t;
       } catch (e) {}
     </script>
+    <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/inter-latin-ext.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/css/style.css" />
   </head>
   <body>
@@ -164,5 +164,6 @@ const loginText = user ? 'Můj účet' : 'Přihlásit se';
       </div>
     </div>
     <script is:inline src="/js/app.js"></script>
+    {isAdminPath && <script is:inline src="/js/admin.js"></script>}
   </body>
 </html>

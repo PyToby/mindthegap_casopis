@@ -10,7 +10,7 @@ const user = Astro.locals.user;
 const id = Number(Astro.params.id ?? '');
 const author = Number.isInteger(id) ? await getAuthor(id) : null;
 if (!author) return Astro.redirect('/404');
-const list = (await getArticles()).filter((a) => a.authorId === author.id);
+const list = await getArticles({ authorId: author.id });
 ---
 <Base title={`Autor ${author.name}`} common={common} user={user}>
   <div class="narrow" data-cat="">

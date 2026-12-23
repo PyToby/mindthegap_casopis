@@ -1,16 +1,17 @@
 import type { APIRoute } from 'astro';
-import { field, withQuery } from '../../../lib/forms';
+import { field, readFormData, withQuery } from '../../../lib/forms';
 import { submitAdmin } from '../../../lib/adminSave';
 
 export const POST: APIRoute = async ({ request, locals, redirect }) => {
   const user = locals.user;
-  const fd = await request.formData();
-  const tab = field(fd, 'type');
-  const back = `/redakce/${['article', 'author', 'term', 'poll'].includes(tab) ? tab : 'article'}`;
   if (!user?.adminRole) {
     return redirect(withQuery('/redakce', 'error', 'Chybí oprávnění.'));
   }
+  let back = '/redakce/article';
   try {
+    const fd = await readFormData(request, 20 * 1024 * 1024);
+    const tab = field(fd, 'type');
+    back = `/redakce/${['article', 'author', 'term', 'poll'].includes(tab) ? tab : 'article'}`;
     const result = await submitAdmin(tab, fd, {
       id: user.id,
       email: user.email,

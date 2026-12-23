@@ -13,9 +13,7 @@ if (!section) return Astro.redirect('/404');
 
 const from = Astro.url.searchParams.get('from') ?? '';
 const to = Astro.url.searchParams.get('to') ?? '';
-let list = (await getArticles()).filter((a) => a.cat === cat);
-if (from) list = list.filter((a) => a.date >= from);
-if (to) list = list.filter((a) => a.date.slice(0, 10) <= to);
+const list = await getArticles({ section: cat, from: from || undefined, to: to || undefined });
 ---
 <Base title={section.name} active={cat} common={common} user={user}>
   <div class="narrow" data-cat={cat}>

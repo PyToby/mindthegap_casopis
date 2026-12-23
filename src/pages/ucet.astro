@@ -1,6 +1,7 @@
 ---
 import Base from '../layouts/Base.astro';
-import { getSubscribed, getUserVotes } from '../lib/content';
+import { getUserVotes } from '../lib/content';
+import { getUserDiscussionActivity } from '../lib/discussion';
 import { fmtDate } from '../lib/dates';
 import { getCommon } from '../lib/page';
 
@@ -9,7 +10,8 @@ const user = Astro.locals.user;
 const recovery = Astro.cookies.get('mtg_recovery')?.value ?? '';
 if (recovery) Astro.cookies.delete('mtg_recovery', { path: '/' });
 const votes = user ? await getUserVotes(user.id) : [];
-const subscribed = user ? await getSubscribed(user.email) : false;
+const activity = user ? await getUserDiscussionActivity(user.id) : { messages: [], likes: [] };
+const subscribed = user?.subscribed ?? false;
 ---
 <Base title="Můj účet" common={common} user={user}>
   <div class="narrow">
@@ -58,6 +60,32 @@ const subscribed = user ? await getSubscribed(user.email) : false;
           <p>Zatím jsi nehlasoval.</p>
         )}
         <a class="textlink" href="/anketa">Přejít k anketě →</a>
+        <h2>Moje diskuse</h2>
+        {activity.messages.length > 0 ? (
+          activity.messages.map((m) => (
+            <a class="row account-msg" href={`/clanek/${m.articleSlug}?zprava=${m.id}#zprava-${m.id}`}>
+              <span>
+                {m.excerpt}
+                <small>{m.parentId ? 'Odpověď' : 'Zpráva'} · {m.articleTitle} · {m.timeLabel}</small>
+              </span>
+            </a>
+          ))
+        ) : (
+          <p>Zatím jsi v diskusi nic nenapsal.</p>
+        )}
+        <h2>Zprávy, které se mi líbí</h2>
+        {activity.likes.length > 0 ? (
+          activity.likes.map((l) => (
+            <a class="row account-msg" href={`/clanek/${l.articleSlug}?zprava=${l.id}#zprava-${l.id}`}>
+              <span>
+                {l.excerpt}
+                <small>{l.author} · {l.articleTitle} · {l.timeLabel}</small>
+              </span>
+            </a>
+          ))
+        ) : (
+          <p>Zatím se ti nelíbí žádná zpráva.</p>
+        )}
       </>
     )}
   </div>

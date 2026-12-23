@@ -1,0 +1,219 @@
+---
+import type { SessionUser } from '../lib/auth';
+import { DISCUSSION_MAX_LENGTH, getDiscussionMessages } from '../lib/discussion';
+import Icon from './Icon.astro';
+
+const { articleId, user } = Astro.props as { articleId: number; user: SessionUser | null };
+const focusRaw = Number(Astro.url.searchParams.get('zprava') ?? '');
+const focusId = Number.isInteger(focusRaw) && focusRaw > 0 ? focusRaw : null;
+const { messages, total, hasMore, nextCursor } = await getDiscussionMessages(
+  articleId,
+  user?.id ?? null,
+  { focusId },
+);
+const next = Astro.url.pathname;
+const loginHref = `/prihlasit/${encodeURIComponent(next)}`;
+const registerHref = `/registrace/${encodeURIComponent(next)}`;
+const countLabel =
+  total === 0 ? 'Bez zpráv' : total === 1 ? '1 zpráva' : total >= 2 && total <= 4 ? `${total} zprávy` : `${total} zpráv`;
+const canDelete = (authorId: string) => !!user && (user.id === authorId || user.isAdmin);
+---
+
+<section
+  class="discussion"
+  id="diskuze"
+  aria-labelledby="discussion-heading"
+  data-discussion
+  data-article-id={articleId}
+  data-next={next}
+  data-max-length={DISCUSSION_MAX_LENGTH}
+  data-auth={user ? '1' : '0'}
+  data-user-id={user?.id ?? ''}
+  data-admin={user?.isAdmin ? '1' : '0'}
+  data-next-cursor={nextCursor ?? ''}
+  data-has-more={hasMore ? '1' : '0'}
+>
+  <header class="dc-head">
+    <div>
+      <span class="dc-eyebrow"><Icon name="chat" />Diskuse</span>
+      <h2 id="discussion-heading" tabindex="-1">Diskuse k článku</h2>
+    </div>
+    <span class="dc-total" data-dc-total data-count={total}>{countLabel}</span>
+  </header>
+
+  {user ? (
+    <form class="dc-form" method="post" action="/api/discussion/post" data-dc-form>
+      <input type="hidden" name="articleId" value={articleId} />
+      <input type="hidden" name="next" value={next} />
+      <label for="dc-body">Tvá zpráva</label>
+      <textarea
+        id="dc-body"
+        name="body"
+        rows="3"
+        maxlength={DISCUSSION_MAX_LENGTH}
+        required
+        placeholder="Co k tomu říkáš?"
+        data-dc-input></textarea>
+      <div class="dc-form-foot">
+        <span class="dc-counter" data-dc-counter>0 / {DISCUSSION_MAX_LENGTH}</span>
+        <button class="btn blue" type="submit">Odeslat</button>
+      </div>
+    </form>
+  ) : (
+    <div class="dc-guest">
+      <p>
+        <strong>Chceš se zapojit?</strong> Diskusi může číst každý. Psát zprávy, odpovídat a dávat lajky můžeš po přihlášení.
+      </p>
+      <div class="pair">
+        <a class="btn blue" href={loginHref}>Přihlásit se</a>
+        <a class="btn" href={registerHref}>Založit účet</a>
+      </div>
+    </div>
+  )}
+
+  <div class="dc-empty" data-dc-empty hidden={total > 0}>
+    <Icon name="chat" />
+    <p>
+      <strong>Zatím žádné zprávy.</strong>
+      {user ? 'Napiš první příspěvek do diskuse.' : 'Po přihlášení můžeš napsat první příspěvek.'}
+    </p>
+  </div>
+
+  <ol class="dc-list" data-dc-list>
+    {messages.map((m, i) => (
+      <li class="dc-item" data-dc-item data-id={m.id} style={`--i:${i}`}>
+        <article class="dc-msg" id={`zprava-${m.id}`} tabindex="-1" aria-label={`Zpráva od ${m.authorName}`}>
+          <header class="dc-meta">
+            <span class="dc-avatar" aria-hidden="true">{m.authorName.slice(0, 1).toUpperCase()}</span>
+            <strong class="dc-author">{m.authorName}</strong>
+            <time class="dc-time" datetime={m.createdAt}>{m.timeLabel}</time>
+          </header>
+          <p class="dc-body">{m.body}</p>
+          <div class="dc-actions">
+            {user ? (
+              <button
+                type="button"
+                class:list={['dc-like', m.liked && 'is-liked']}
+                data-dc-like
+                data-id={m.id}
+                aria-pressed={m.liked}
+                aria-label={`Líbí se mi zpráva od ${m.authorName}`}
+              >
+                <Icon name="heart" /><span data-dc-likes>{m.likes}</span>
+              </button>
+            ) : (
+              m.likes > 0 && (
+                <span class="dc-like is-static" title="Počet lajků">
+                  <Icon name="heart" /><span>{m.likes}</span>
+                </span>
+              )
+            )}
+            {user && (
+              <button
+                type="button"
+                class="dc-reply"
+                data-dc-reply
+                data-id={m.id}
+                aria-expanded="false"
+                aria-controls={`dc-reply-form-${m.id}`}
+              >
+                <Icon name="reply" />Odpovědět
+              </button>
+            )}
+            <button
+              type="button"
+              class="dc-share"
+              data-dc-share
+              data-id={m.id}
+              aria-label={`Kopírovat odkaz na zprávu od ${m.authorName}`}
+            >
+              <Icon name="link" /><span>Odkaz</span>
+            </button>
+            {canDelete(m.authorId) && (
+              <button type="button" class="dc-delete" data-dc-delete data-id={m.id}>Smazat</button>
+            )}
+          </div>
+        </article>
+
+        {user && (
+          <form
+            class="dc-reply-form"
+            id={`dc-reply-form-${m.id}`}
+            method="post"
+            action="/api/discussion/post"
+            data-dc-reply-form={String(m.id)}
+            hidden
+          >
+            <input type="hidden" name="articleId" value={articleId} />
+            <input type="hidden" name="parentId" value={m.id} />
+            <input type="hidden" name="next" value={next} />
+            <label for={`dc-reply-${m.id}`}>Odpověď pro {m.authorName}</label>
+            <textarea
+              id={`dc-reply-${m.id}`}
+              name="body"
+              rows="2"
+              maxlength={DISCUSSION_MAX_LENGTH}
+              required
+              placeholder="Napiš odpověď…"></textarea>
+            <div class="dc-form-foot">
+              <button type="button" class="dc-cancel" data-dc-cancel>Zrušit</button>
+              <button class="btn blue" type="submit">Odpovědět</button>
+            </div>
+          </form>
+        )}
+
+        <ol class="dc-replies" data-dc-replies hidden={m.replies.length === 0}>
+          {m.replies.map((r) => (
+            <li class="dc-reply-item" data-dc-item data-id={r.id}>
+              <article class="dc-msg" id={`zprava-${r.id}`} tabindex="-1" aria-label={`Odpověď od ${r.authorName}`}>
+                <header class="dc-meta">
+                  <span class="dc-avatar" aria-hidden="true">{r.authorName.slice(0, 1).toUpperCase()}</span>
+                  <strong class="dc-author">{r.authorName}</strong>
+                  <time class="dc-time" datetime={r.createdAt}>{r.timeLabel}</time>
+                </header>
+                <p class="dc-body">{r.body}</p>
+                <div class="dc-actions">
+                  {user ? (
+                    <button
+                      type="button"
+                      class:list={['dc-like', r.liked && 'is-liked']}
+                      data-dc-like
+                      data-id={r.id}
+                      aria-pressed={r.liked}
+                      aria-label={`Líbí se mi odpověď od ${r.authorName}`}
+                    >
+                      <Icon name="heart" /><span data-dc-likes>{r.likes}</span>
+                    </button>
+                  ) : (
+                    r.likes > 0 && (
+                      <span class="dc-like is-static" title="Počet lajků">
+                        <Icon name="heart" /><span>{r.likes}</span>
+                      </span>
+                    )
+                  )}
+                  <button
+                    type="button"
+                    class="dc-share"
+                    data-dc-share
+                    data-id={r.id}
+                    aria-label={`Kopírovat odkaz na odpověď od ${r.authorName}`}
+                  >
+                    <Icon name="link" /><span>Odkaz</span>
+                  </button>
+                  {canDelete(r.authorId) && (
+                    <button type="button" class="dc-delete" data-dc-delete data-id={r.id}>Smazat</button>
+                  )}
+                </div>
+              </article>
+            </li>
+          ))}
+        </ol>
+      </li>
+    ))}
+  </ol>
+  <div class="dc-more-wrap" data-dc-more-wrap hidden={!hasMore}>
+    <button type="button" class="btn dc-more" data-dc-more>Načíst starší zprávy</button>
+  </div>
+  <p class="dc-status" role="status" aria-live="polite" data-dc-status></p>
+</section>
+<script is:inline src="/js/discussion.js" defer></script>

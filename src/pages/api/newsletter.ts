@@ -2,11 +2,18 @@ import type { APIRoute } from 'astro';
 import { db } from '../../db';
 import { newsletterSubscribers } from '../../db/schema';
 import { cookieSecure } from '../../lib/auth';
-import { field, isEmail, safeNext, withQuery } from '../../lib/forms';
+import { field, isEmail, readFormData, safeNext, withQuery } from '../../lib/forms';
 
 export const POST: APIRoute = async ({ request, cookies, redirect }) => {
   const json = request.headers.get('x-requested-with') === 'fetch';
-  const fd = await request.formData();
+  let fd: FormData;
+  try {
+    fd = await readFormData(request, 8 * 1024);
+  } catch {
+    const message = 'Požadavek je příliš velký.';
+    if (json) return new Response(JSON.stringify({ error: message }), { status: 400, headers: { 'content-type': 'application/json' } });
+    return redirect(withQuery('/', 'error', message));
+  }
   const next = safeNext(field(fd, 'next'), '/');
   const email = field(fd, 'email').toLowerCase();
   if (!isEmail(email)) {

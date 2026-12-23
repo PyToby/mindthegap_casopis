@@ -4,6 +4,7 @@ import Icon from './Icon.astro';
 import { getAdminData, getImageById } from '../lib/content';
 import { getDraftsForStaff, type DraftPayload } from '../lib/adminSave';
 import { asAdminRole, listAdminGrants, roleLabel } from '../lib/admins';
+import { getAdminDiscussion } from '../lib/discussion';
 import { fmtDate } from '../lib/dates';
 import { getCommon } from '../lib/page';
 
@@ -33,7 +34,7 @@ const role = asAdminRole(user?.adminRole);
 const isStaff = !!role;
 const isSuper = role === 'admin';
 
-const tabs: Record<string, string> = { ...RECORD_TABS, draft: 'Návrhy' };
+const tabs: Record<string, string> = { ...RECORD_TABS, draft: 'Návrhy', discussion: 'Diskuze' };
 if (isSuper) tabs.admins = 'Správci';
 const defaultTab = isSuper ? 'draft' : 'article';
 const tab = rawTab && Object.hasOwn(tabs, rawTab) ? rawTab : defaultTab;
@@ -41,6 +42,7 @@ const tab = rawTab && Object.hasOwn(tabs, rawTab) ? rawTab : defaultTab;
 const data = isStaff ? await getAdminData() : null;
 const drafts = isStaff && user ? await getDraftsForStaff({ id: user.id, adminRole: role }) : [];
 const adminData = isSuper && tab === 'admins' ? await listAdminGrants() : null;
+const discussionData = isStaff && tab === 'discussion' ? await getAdminDiscussion() : null;
 const editParam = Astro.url.searchParams.get('edit') ?? '';
 const nowIso = common.now;
 
@@ -211,6 +213,7 @@ const submitLabel = draftMode
             {isSuper && (
               <a href="/redakce/admins" aria-current={tab === 'admins' ? 'page' : undefined}>Správci</a>
             )}
+            <a href="/redakce/discussion" aria-current={tab === 'discussion' ? 'page' : undefined}>Diskuze</a>
             <a href="/redakce/author" aria-current={tab === 'author' ? 'page' : undefined}>Autoři</a>
             <p class="staff-nav-label">Vytvořit</p>
             <a href="/redakce/article" aria-current={tab === 'article' ? 'page' : undefined}>Nový článek</a>
@@ -637,6 +640,41 @@ const submitLabel = draftMode
                 <button class="btn" type="submit">Smazat návrh</button>
               </form>
             </div>
+          )}
+        </>
+      )}
+
+      {tab === 'discussion' && discussionData && (
+        <>
+          <h2>Diskuze</h2>
+          <p>Posledních 100 zpráv ze všech článků. Smazáním zprávy se odstraní i její odpovědi a lajky.</p>
+          {discussionData.length === 0 ? (
+            <p class="empty">Zatím žádné zprávy.</p>
+          ) : (
+            discussionData.map((m) => (
+              <div class="draft">
+                <div class="draft-head">
+                  <span class="draft-kind">{m.parentId ? 'Odpověď' : 'Zpráva'}</span>
+                  <small>{m.timeLabel}</small>
+                </div>
+                <strong>{m.author} · {m.articleTitle}</strong>
+                <p class="discussion-mod-body">{m.body}</p>
+                <div class="draft-actions">
+                  <a class="btn" href={`/clanek/${m.articleSlug}?zprava=${m.id}#zprava-${m.id}`} target="_blank" rel="noopener">Otevřít v článku</a>
+                  <form
+                    method="post"
+                    action="/api/admin/discussion/delete"
+                    data-confirm="danger"
+                    data-confirm-title="Smazat zprávu?"
+                    data-confirm-text="Zpráva i všechny její odpovědi a lajky se nenávratně smažou."
+                    data-confirm-label="Smazat zprávu"
+                  >
+                    <input type="hidden" name="messageId" value={m.id} />
+                    <button class="btn" type="submit">Smazat</button>
+                  </form>
+                </div>
+              </div>
+            ))
           )}
         </>
       )}

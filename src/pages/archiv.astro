@@ -10,9 +10,7 @@ const common = await getCommon();
 const user = Astro.locals.user;
 const from = Astro.url.searchParams.get('from') ?? '';
 const to = Astro.url.searchParams.get('to') ?? '';
-let list = await getArticles();
-if (from) list = list.filter((a) => a.date >= from);
-if (to) list = list.filter((a) => a.date.slice(0, 10) <= to);
+const list = await getArticles({ from: from || undefined, to: to || undefined });
 const reversedIssues = [...common.issues].reverse();
 ---
 <Base title="Archiv" common={common} user={user}>

@@ -10,7 +10,7 @@ const user = Astro.locals.user;
 const num = Number(Astro.params.number);
 const issue = Number.isFinite(num) ? await findIssueByNumber(num) : null;
 if (!issue) return Astro.redirect('/404');
-const list = (await getArticles()).filter((a) => a.issueNumber === num);
+const list = await getArticles({ issueNumber: num });
 ---
 <Base title={issue.title} common={common} user={user}>
   <div class="narrow">

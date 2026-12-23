@@ -10,8 +10,8 @@ const user = Astro.locals.user;
 const q = (Astro.url.searchParams.get('q') ?? initialQuery).trim();
 const nq = normalizeText(q);
 const matches = (s: string) => normalizeText(s).includes(nq);
-const allArticles = await getArticles();
-const allTerms = await getTermList();
+const allArticles = nq ? await getArticles() : [];
+const allTerms = nq ? await getTermList() : [];
 
 let terms: typeof allTerms = [];
 let list: typeof allArticles = [];

@@ -1,6 +1,7 @@
 ---
 import Base from '../../layouts/Base.astro';
 import ArticleTimeline from '../../components/ArticleTimeline.astro';
+import Discussion from '../../components/Discussion.astro';
 import { getArticles, sectionLabel } from '../../lib/content';
 import { fmtDate } from '../../lib/dates';
 import { getCommon } from '../../lib/page';
@@ -9,13 +10,9 @@ import { renderInline } from '../../lib/richtext';
 const common = await getCommon();
 const user = Astro.locals.user;
 const slug = Astro.params.slug ?? '';
-const all = await getArticles();
-const article = all.find((a) => a.slug === slug);
+const [article] = await getArticles({ slug });
 if (!article) return Astro.redirect('/404');
-const related = all
-  .filter((a) => a.id !== article.id)
-  .sort((a, b) => (a.cat === article.cat ? 0 : 1) - (b.cat === article.cat ? 0 : 1) || b.date.localeCompare(a.date))
-  .slice(0, 3);
+const related = await getArticles({ excludeId: article.id, preferSection: article.cat, limit: 3 });
 const tableData = (data: unknown) =>
   data as { caption?: string; header?: boolean; rows?: string[][] } | null;
 const photo =
@@ -42,6 +39,11 @@ const photo =
           referrerpolicy="no-referrer"
           src={photo.src}
           alt={photo.desc}
+          width="1240"
+          height="620"
+          loading="eager"
+          fetchpriority="high"
+          decoding="async"
           onerror="this.parentElement.hidden=true"
         />
       </div>
@@ -85,6 +87,7 @@ const photo =
         )}
       </div>
     </div>
+    <Discussion articleId={article.id} user={user} />
     <h2>Související články</h2>
     <ArticleTimeline list={related} sections={common.sections} today={common.today} />
   </article>
