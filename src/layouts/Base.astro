@@ -91,11 +91,11 @@ const loginText = user ? 'Můj účet' : 'Přihlásit se';
         <div class="nl" id="odber">
           <div>
             <h2>Každé pondělí.<br /><b>Všechno podstatné.</b></h2>
-            <p>To nejdůležitější ze světa byznysu, ekonomiky a technologií. Jednou týdně. Bez zbytečného šumu.</p>
+            <p>To nejdůležitější ze světa byznysu, ekonomiky a technologií.</p>
           </div>
           <div>
             {subscribed ? (
-              <p class="nl-ok">Jsi přihlášen k odběru newsletteru.</p>
+              <p class="nl-ok"></p>
             ) : (
               <form id="newsletter" method="post" action="/api/newsletter">
                 <input type="hidden" name="next" value={Astro.url.pathname} />

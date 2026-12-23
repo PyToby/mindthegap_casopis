@@ -225,30 +225,44 @@ const submitLabel = draftMode
         <div class="staff-main">
           {tab === 'draft' && !draftMode && (
             <>
-              <h2>Návrhy</h2>
-              <p>
+              <header class="admin-head">
+                <div>
+                  <span class="admin-eyebrow">Redakce · Návrhy</span>
+                  <h2>Návrhy</h2>
+                </div>
+                <div class="admin-count">
+                  <span>Celkem</span>
+                  <strong>{drafts.length}</strong>
+                </div>
+              </header>
+              <p class="admin-desc">
                 {isSuper
                   ? 'Návrhy od redaktorů i od ostatních hlavních adminů. Vlastní návrh musí schválit jiný hlavní admin.'
                   : 'Tady vidíš svoje návrhy. Po odeslání je zkontroluje hlavní admin a může je upravit, zveřejnit nebo zahodit.'}
               </p>
               {drafts.length === 0 ? (
-                <p class="empty">Zatím tu nejsou žádné návrhy. Nový obsah vytvoříš v nabídce Možnosti redakce.</p>
+                <div class="admin-empty">
+                  <Icon name="chat" />
+                  <p>Zatím tu nejsou žádné návrhy. Nový obsah vytvoříš v nabídce Možnosti redakce.</p>
+                </div>
               ) : (
-                <div class="draft-list">
+                <div class="card-list">
                   {drafts.map((d) => {
                     const mine = d.createdById === user!.id;
                     return (
-                      <div class={`draft ${d.status}`}>
-                        <div class="draft-head">
-                          <span class="draft-kind">{KIND_LABELS[d.kind] ?? d.kind}</span>
+                      <article class:list={['mod-card', d.status]}>
+                        <header class="mod-card-head">
+                          <span class="mod-kind">{KIND_LABELS[d.kind] ?? d.kind}</span>
                           <span class={`status ${d.status}`}>{STATUS_LABELS[d.status] ?? d.status}</span>
+                        </header>
+                        <div class="mod-card-body">
+                          <strong class="mod-title">{draftSummary(d)}</strong>
+                          <small class="mod-meta">{d.createdByEmail} · {fmtDate(d.createdAt.toISOString().slice(0, 10))}</small>
                         </div>
-                        <strong>{draftSummary(d)}</strong>
-                        <small>{d.createdByEmail} · {fmtDate(d.createdAt.toISOString().slice(0, 10))}</small>
                         {d.status === 'pending' && (
-                          <div class="draft-actions">
+                          <footer class="mod-card-foot">
                             {(isSuper || mine) && (
-                              <a class="btn" href={`/redakce/draft?edit=${d.id}`}>Upravit</a>
+                              <a class="btn btn-sm" href={`/redakce/draft?edit=${d.id}`}>Upravit</a>
                             )}
                             {isSuper && !mine && (
                               <form
@@ -261,10 +275,10 @@ const submitLabel = draftMode
                               >
                                 <input type="hidden" name="draftId" value={d.id} />
                                 <input type="hidden" name="action" value="publish" />
-                                <button class="btn blue" type="submit">Publikovat</button>
+                                <button class="btn blue btn-sm" type="submit">Publikovat</button>
                               </form>
                             )}
-                            {isSuper && mine && <small>Ke zveřejnění musí návrh schválit jiný hlavní admin.</small>}
+                            {isSuper && mine && <small class="mod-note">Ke zveřejnění musí návrh schválit jiný hlavní admin.</small>}
                             {isSuper && (
                               <form
                                 method="post"
@@ -276,12 +290,12 @@ const submitLabel = draftMode
                               >
                                 <input type="hidden" name="draftId" value={d.id} />
                                 <input type="hidden" name="action" value="reject" />
-                                <button class="btn" type="submit">Smazat návrh</button>
+                                <button class="btn btn-sm" type="submit">Smazat návrh</button>
                               </form>
                             )}
-                          </div>
+                          </footer>
                         )}
-                      </div>
+                      </article>
                     );
                   })}
                 </div>
@@ -291,68 +305,99 @@ const submitLabel = draftMode
 
       {tab === 'admins' && isSuper && adminData && (
         <>
-          <p>Zadej e-mail a roli. Když se s tímto e-mailem někdo zaregistruje nebo přihlásí, dostane zvolená práva.</p>
-          <form class="form" method="post" action="/api/admin/admins">
+          <header class="admin-head">
+            <div>
+              <span class="admin-eyebrow">Redakce · Správci</span>
+              <h2>Správci</h2>
+            </div>
+          </header>
+          <p class="admin-desc">Zadej e-mail a roli. Když se s tímto e-mailem někdo zaregistruje nebo přihlásí, dostane zvolená práva.</p>
+          <form class="form compose-form admin-form" method="post" action="/api/admin/admins">
             <input type="hidden" name="action" value="add" />
-            <label>
-              E-mail
-              <input name="email" type="email" required />
-            </label>
-            <label>
-              Role
-              <select name="role">
-                <option value="editor">Redaktor (jen Redakce a Návrhy)</option>
-                <option value="admin">Hlavní admin (schvaluje a zveřejňuje)</option>
-              </select>
-            </label>
-            <button class="btn blue" type="submit">Uložit roli</button>
+            <section class="compose-card">
+              <header class="compose-card-head">
+                <span class="compose-num">01</span>
+                <h3>Přidat správce</h3>
+                <span class="compose-card-note">E-mail a role</span>
+              </header>
+              <div class="compose-card-body">
+                <div class="compose-grid">
+                  <label class="field field-span-3">
+                    E-mail
+                    <input name="email" type="email" required />
+                  </label>
+                  <label class="field field-span-3">
+                    Role
+                    <select name="role">
+                      <option value="editor">Redaktor (jen Redakce a Návrhy)</option>
+                      <option value="admin">Hlavní admin (schvaluje a zveřejňuje)</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="compose-actions">
+                  <button class="btn blue compose-submit" type="submit"><Icon name="check" /> Uložit roli</button>
+                </div>
+              </div>
+            </section>
           </form>
-          <h2>Přidělené e-maily</h2>
-          {adminData.grants.length === 0 ? (
-            <p class="empty">Zatím žádné.</p>
-          ) : (
-            adminData.grants.map((g) => (
-              <div class="row">
-                <span>
-                  {g.email}
-                  <small>
-                    {roleLabel(g.role)} ·{' '}
-                    {adminData.staff.some((s) => s.email === g.email) ? 'účet existuje' : 'čeká na registraci'}
-                  </small>
-                </span>
-                {g.email !== user!.email.toLowerCase() && (
-                  <form method="post" action="/api/admin/admins">
-                    <input type="hidden" name="action" value="remove" />
-                    <input type="hidden" name="email" value={g.email} />
-                    <button type="submit">Odebrat</button>
-                  </form>
-                )}
-              </div>
-            ))
-          )}
-          <h2>Účty se správcovskou rolí</h2>
-          {adminData.staff.length === 0 ? (
-            <p class="empty">Zatím žádné.</p>
-          ) : (
-            adminData.staff.map((s) => (
-              <div class="row">
-                <span>
-                  {s.email}
-                  <small>{roleLabel(s.adminRole)} · {s.username}</small>
-                </span>
-              </div>
-            ))
-          )}
+          <div class="panel-grid">
+            <section class="panel">
+              <header class="panel-head">
+                <h3>Přidělené e-maily</h3>
+                <span class="panel-count">{adminData.grants.length}</span>
+              </header>
+              {adminData.grants.length === 0 ? (
+                <p class="panel-empty">Zatím žádné.</p>
+              ) : (
+                <div class="admin-list">
+                  {adminData.grants.map((g) => (
+                    <div class="admin-item">
+                      <span class="admin-item-main">
+                        <strong>{g.email}</strong>
+                        <small>
+                          {roleLabel(g.role)} ·{' '}
+                          {adminData.staff.some((s) => s.email === g.email) ? 'účet existuje' : 'čeká na registraci'}
+                        </small>
+                      </span>
+                      {g.email !== user!.email.toLowerCase() && (
+                        <form method="post" action="/api/admin/admins">
+                          <input type="hidden" name="action" value="remove" />
+                          <input type="hidden" name="email" value={g.email} />
+                          <button class="admin-link" type="submit">Odebrat</button>
+                        </form>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+            <section class="panel">
+              <header class="panel-head">
+                <h3>Účty se správcovskou rolí</h3>
+                <span class="panel-count">{adminData.staff.length}</span>
+              </header>
+              {adminData.staff.length === 0 ? (
+                <p class="panel-empty">Zatím žádné.</p>
+              ) : (
+                <div class="admin-list">
+                  {adminData.staff.map((s) => (
+                    <div class="admin-item">
+                      <span class="admin-item-main">
+                        <strong>{s.email}</strong>
+                        <small>{roleLabel(s.adminRole)} · {s.username}</small>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
         </>
       )}
 
       {showForm && (
         <>
-          <h2>{draftMode ? 'Upravit návrh' : editParam && Object.hasOwn(RECORD_TABS, tab) ? 'Upravit záznam' : 'Nový záznam'}</h2>
-          {!isSuper && !draftMode && (
-            <div class="notice">Změny od redaktora nejdou rovnou na web. Uloží se jako návrh a hlavní admin je musí schválit.</div>
-          )}
-          <form class="form" method="post" action={formAction} enctype="multipart/form-data">
+          <form class="form compose-form" method="post" action={formAction} enctype="multipart/form-data">
             <input type="hidden" name="type" value={formKind} />
             {draftMode && (
               <>
@@ -361,159 +406,265 @@ const submitLabel = draftMode
               </>
             )}
 
+            {formKind !== 'article' && (
+              <>
+                <header class="compose-head">
+                  <div class="compose-heading">
+                    <span class="compose-eyebrow">{formKind === 'term' ? 'Editor pojmu' : 'Editor ankety'}</span>
+                    <h2>
+                      {draftMode
+                        ? 'Upravit návrh'
+                        : editParam && Object.hasOwn(RECORD_TABS, tab)
+                          ? formKind === 'term' ? 'Upravit pojem' : 'Upravit anketu'
+                          : formKind === 'term' ? 'Nový pojem' : 'Nová anketa'}
+                    </h2>
+                  </div>
+                </header>
+                {!isSuper && !draftMode && (
+                  <div class="notice">Změny od redaktora nejdou rovnou na web. Uloží se jako návrh a hlavní admin je musí schválit.</div>
+                )}
+              </>
+            )}
+
             {formKind === 'article' && (
               <>
                 {articleEdit?.slug && <input type="hidden" name="editSlug" value={articleEdit.slug} />}
-                <label>
-                  Název
-                  <input name="title" type="text" value={articleEdit?.title ?? ''} required maxlength="180" />
-                </label>
-                <label>
-                  Rubrika
-                  <select name="cat">
-                    {common.sections.map((s) => (
-                      <option value={s.key} selected={articleEdit?.cat === s.key}>{s.name}</option>
-                    ))}
-                  </select>
-                </label>
-                <p>Autor: {articleEdit?.authorName || user?.username}</p>
-                <label>
-                  Datum a čas vydání v Praze
-                  <input name="date" type="datetime-local" value={articleEdit?.date ?? nowIso} required />
-                </label>
-                <label>
-                  Vydání (číslo)
-                  <select name="issue">
-                    <option value="" selected={articleEdit?.issueNumber == null}>— bez vydání —</option>
-                    {data!.issues.map((i) => (
-                      <option value={i.number} selected={articleEdit?.issueNumber === i.number}>{i.title} · {i.number}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Perex
-                  <textarea name="lead" required>{articleEdit?.lead ?? ''}</textarea>
-                </label>
-                <div class="editor-field">
-                  <div class="editor-field-head">
-                    <label for="article-body">Text článku</label>
-                    <button type="button" class="btn doc-open" data-doc-open>
-                      <Icon name="expand" /> Otevřít celý editor
-                    </button>
+                <header class="compose-head">
+                  <div class="compose-heading">
+                    <span class="compose-eyebrow">Editor článku</span>
+                    <h2>{draftMode ? 'Upravit návrh' : articleEdit?.slug ? 'Upravit článek' : 'Nový článek'}</h2>
                   </div>
-                  <textarea id="article-body" name="body" class="doc-source" spellcheck="false">{articleEdit?.body ?? ''}</textarea>
-                  <p class="editor-field-hint">Otevři celý editor a piš jako v dokumentu. Tlačítka upraví zvýrazněný text, tabulka se vkládá i upravuje vizuálně.</p>
-                  <details class="fmt-help">
-                    <summary>Zápis formátování ručně</summary>
-                    <p>Každý odstavec na vlastní řádek, ## mezititulek, ! důležitá věta, **tučně**, *kurzíva*, __podtržení__, [text](adresa). Tabulka: řádky | buňka | buňka | a popisek na samostatném řádku Tabulka: Název.</p>
-                    <p>Klávesy: Ctrl+B tučně, Ctrl+I kurzíva, Ctrl+U podtržení, Ctrl+K odkaz, Ctrl+\ zruší formátování. Na macOS použij Command místo Ctrl. Enter začne nový odstavec stylem Text bez formátování. Tlačítko B, I nebo U bez zvýraznění přepne další psaní. Ctrl+Z vrátí zpět, Ctrl+Shift+Z nebo Ctrl+Y vrátí vpřed.</p>
-                  </details>
-                </div>
-                <label>
-                  Poznámka ke zdrojům
-                  <input name="sources" type="text" value={articleEdit?.sourceNote ?? ''} />
-                </label>
-                <div class="photo-field">
-                  <span class="photo-field-label">Fotografie</span>
-                  {articleEdit?.coverSrc && (
-                    <div class="cover-current-box" data-cover-current>
-                      <figure class="cover-current">
-                        <img src={articleEdit.coverSrc} alt={articleEdit.coverDesc} />
-                        <figcaption>Nynější fotografie</figcaption>
-                      </figure>
-                      <button type="button" class="btn" data-photo-replace>Nahradit fotografii</button>
+                  <div class="compose-by">
+                    <span>Autor</span>
+                    <strong>{articleEdit?.authorName || user?.username}</strong>
+                  </div>
+                </header>
+                {!isSuper && !draftMode && (
+                  <div class="notice">Změny od redaktora nejdou rovnou na web. Uloží se jako návrh a hlavní admin je musí schválit.</div>
+                )}
+
+                <section class="compose-card">
+                  <header class="compose-card-head">
+                    <span class="compose-num">01</span>
+                    <h3>Základní údaje</h3>
+                    <span class="compose-card-note">Název, rubrika a vydání</span>
+                  </header>
+                  <div class="compose-card-body">
+                    <div class="compose-grid">
+                      <label class="field field-span-4">
+                        <span class="field-label">Název <span class="field-help" data-char-counter data-max="180">{(articleEdit?.title ?? '').length}/180</span></span>
+                        <input name="title" type="text" value={articleEdit?.title ?? ''} required maxlength="180" />
+                      </label>
+                      <label class="field field-span-2">
+                        Rubrika
+                        <select name="cat">
+                          {common.sections.map((s) => (
+                            <option value={s.key} selected={articleEdit?.cat === s.key}>{s.name}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label class="field field-span-3">
+                        Datum a čas vydání v Praze
+                        <input name="date" type="datetime-local" value={articleEdit?.date ?? nowIso} required />
+                      </label>
+                      <label class="field field-span-3">
+                        Vydání (číslo)
+                        <select name="issue">
+                          <option value="" selected={articleEdit?.issueNumber == null}>— bez vydání —</option>
+                          {data!.issues.map((i) => (
+                            <option value={i.number} selected={articleEdit?.issueNumber === i.number}>{i.title} · {i.number}</option>
+                          ))}
+                        </select>
+                      </label>
                     </div>
-                  )}
-                  <label class="photo-drop" data-photo-drop hidden={!!articleEdit?.coverSrc}>
-                    <input
-                      class="photo-drop-input"
-                      name="photo"
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp,image/avif"
-                      data-photo-input
-                    />
-                    <span class="photo-drop-icon" aria-hidden="true"><Icon name="plus" /></span>
-                    <span class="photo-drop-text">
-                      <strong data-photo-drop-title>Vybrat fotografii</strong>
-                      <small>Klikni nebo přetáhni soubor sem · JPG, PNG, WebP, AVIF · max. 15 MB</small>
-                    </span>
-                  </label>
-                  <p class="photo-field-hint" data-photo-hint hidden={!!articleEdit?.coverSrc}>
-                    Po výběru se otevře oříznutí na formát karty na homepage (1,52 : 1).
-                  </p>
-                </div>
-                <div class="photo-crop" data-photo-panel hidden>
-                  <figure class="photo-preview">
-                    <canvas width="748" height="492" data-photo-preview aria-label="Náhled oříznuté fotografie"></canvas>
-                    <figcaption>Náhled karty na homepage (1,52 : 1)</figcaption>
-                  </figure>
-                  <button type="button" class="btn" data-crop-reopen>Změnit oříznutí</button>
-                  <input type="hidden" name="cropX" data-crop-x />
-                  <input type="hidden" name="cropY" data-crop-y />
-                  <input type="hidden" name="cropW" data-crop-w />
-                  <input type="hidden" name="cropH" data-crop-h />
-                </div>
-                <label>
-                  Popis fotografie
-                  <input name="alt" type="text" value={articleEdit?.coverDesc ?? ''} />
-                </label>
+                  </div>
+                </section>
+
+                <section class="compose-card">
+                  <header class="compose-card-head">
+                    <span class="compose-num">02</span>
+                    <h3>Obsah článku</h3>
+                    <span class="compose-card-note">Perex a text</span>
+                  </header>
+                  <div class="compose-card-body">
+                    <label class="field">
+                      Perex
+                      <textarea name="lead" required>{articleEdit?.lead ?? ''}</textarea>
+                    </label>
+                    <div class="editor-field">
+                      <div class="editor-field-head">
+                        <label for="article-body">Text článku</label>
+                        <button type="button" class="btn doc-open" data-doc-open>
+                          <Icon name="expand" /> Otevřít celý editor
+                        </button>
+                      </div>
+                      <textarea id="article-body" name="body" class="doc-source" spellcheck="false">{articleEdit?.body ?? ''}</textarea>
+                      <p class="editor-field-hint">Otevři celý editor a piš jako v dokumentu. Tlačítka upraví zvýrazněný text, tabulka se vkládá i upravuje vizuálně.</p>
+                      <details class="fmt-help">
+                        <summary>Zápis formátování ručně</summary>
+                        <p>Každý odstavec na vlastní řádek, ## mezititulek, ! důležitá věta, **tučně**, *kurzíva*, __podtržení__, [text](adresa). Tabulka: řádky | buňka | buňka | a popisek na samostatném řádku Tabulka: Název.</p>
+                        <p>Klávesy: Ctrl+B tučně, Ctrl+I kurzíva, Ctrl+U podtržení, Ctrl+K odkaz, Ctrl+\ zruší formátování. Na macOS použij Command místo Ctrl. Enter začne nový odstavec stylem Text bez formátování. Tlačítko B, I nebo U bez zvýraznění přepne další psaní. Ctrl+Z vrátí zpět, Ctrl+Shift+Z nebo Ctrl+Y vrátí vpřed.</p>
+                      </details>
+                    </div>
+                  </div>
+                </section>
+
+                <section class="compose-card">
+                  <header class="compose-card-head">
+                    <span class="compose-num">03</span>
+                    <h3>Fotografie a zdroje</h3>
+                    <span class="compose-card-note">Karta na homepage · 1,52 : 1</span>
+                  </header>
+                  <div class="compose-card-body">
+                    <div class="compose-photo">
+                      <div class="photo-field">
+                        <span class="photo-field-label">Fotografie</span>
+                        {articleEdit?.coverSrc && (
+                          <div class="cover-current-box" data-cover-current>
+                            <figure class="cover-current">
+                              <img src={articleEdit.coverSrc} alt={articleEdit.coverDesc} />
+                              <figcaption>Nynější fotografie</figcaption>
+                            </figure>
+                            <button type="button" class="btn" data-photo-replace>Nahradit fotografii</button>
+                          </div>
+                        )}
+                        <label class="photo-drop" data-photo-drop hidden={!!articleEdit?.coverSrc}>
+                          <input
+                            class="photo-drop-input"
+                            name="photo"
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp,image/avif"
+                            data-photo-input
+                          />
+                          <span class="photo-drop-icon" aria-hidden="true"><Icon name="plus" /></span>
+                          <span class="photo-drop-text">
+                            <strong data-photo-drop-title>Vybrat fotografii</strong>
+                            <small>Klikni nebo přetáhni soubor sem · JPG, PNG, WebP, AVIF · max. 15 MB</small>
+                          </span>
+                        </label>
+                        <p class="photo-field-hint" data-photo-hint hidden={!!articleEdit?.coverSrc}>
+                          Po výběru se otevře oříznutí na formát karty na homepage (1,52 : 1).
+                        </p>
+                      </div>
+                      <div class="compose-stack">
+                        <label class="field">
+                          Popis fotografie
+                          <input name="alt" type="text" value={articleEdit?.coverDesc ?? ''} />
+                        </label>
+                        <label class="field">
+                          Poznámka ke zdrojům
+                          <input name="sources" type="text" value={articleEdit?.sourceNote ?? ''} />
+                        </label>
+                      </div>
+                    </div>
+                    <div class="photo-crop" data-photo-panel hidden>
+                      <figure class="photo-preview">
+                        <canvas width="748" height="492" data-photo-preview aria-label="Náhled oříznuté fotografie"></canvas>
+                        <figcaption>Náhled karty na homepage (1,52 : 1)</figcaption>
+                      </figure>
+                      <button type="button" class="btn" data-crop-reopen>Změnit oříznutí</button>
+                      <input type="hidden" name="cropX" data-crop-x />
+                      <input type="hidden" name="cropY" data-crop-y />
+                      <input type="hidden" name="cropW" data-crop-w />
+                      <input type="hidden" name="cropH" data-crop-h />
+                    </div>
+                  </div>
+                </section>
               </>
             )}
 
             {formKind === 'term' && (
               <>
                 {termEdit?.slug && <input type="hidden" name="editSlug" value={termEdit.slug} />}
-                <label>
-                  Název
-                  <input name="title" type="text" value={termEdit?.title ?? ''} required maxlength="160" />
-                </label>
-                <label>
-                  Datum zveřejnění
-                  <input name="date" type="date" value={termEdit?.date ?? common.today} required />
-                </label>
-                <label>
-                  Oblast
-                  <input name="area" type="text" value={termEdit?.area ?? ''} required maxlength="80" />
-                </label>
-                <label>
-                  Vysvětlení
-                  <textarea name="lead" required>{termEdit?.lead ?? ''}</textarea>
-                </label>
-                <label>
-                  Praktický příklad
-                  <textarea name="example" required>{termEdit?.example ?? ''}</textarea>
-                </label>
+                <section class="compose-card">
+                  <header class="compose-card-head">
+                    <span class="compose-num">01</span>
+                    <h3>Údaje pojmu</h3>
+                    <span class="compose-card-note">Název, oblast a datum</span>
+                  </header>
+                  <div class="compose-card-body">
+                    <div class="compose-grid">
+                      <label class="field field-span-4">
+                        <span class="field-label">Název <span class="field-help" data-char-counter data-max="160">{(termEdit?.title ?? '').length}/160</span></span>
+                        <input name="title" type="text" value={termEdit?.title ?? ''} required maxlength="160" />
+                      </label>
+                      <label class="field field-span-2">
+                        Oblast
+                        <input name="area" type="text" value={termEdit?.area ?? ''} required maxlength="80" />
+                      </label>
+                      <label class="field field-span-3">
+                        Datum zveřejnění
+                        <input name="date" type="date" value={termEdit?.date ?? common.today} required />
+                      </label>
+                    </div>
+                  </div>
+                </section>
+                <section class="compose-card">
+                  <header class="compose-card-head">
+                    <span class="compose-num">02</span>
+                    <h3>Vysvětlení a příklad</h3>
+                    <span class="compose-card-note">Text pojmu</span>
+                  </header>
+                  <div class="compose-card-body">
+                    <label class="field">
+                      Vysvětlení
+                      <textarea name="lead" required>{termEdit?.lead ?? ''}</textarea>
+                    </label>
+                    <label class="field">
+                      Praktický příklad
+                      <textarea name="example" required>{termEdit?.example ?? ''}</textarea>
+                    </label>
+                  </div>
+                </section>
               </>
             )}
 
             {formKind === 'poll' && (
               <>
                 {pollEdit?.week && <input type="hidden" name="editWeek" value={pollEdit.week} />}
-                <label>
-                  Otázka
-                  <input name="title" type="text" value={pollEdit?.title ?? ''} required maxlength="255" />
-                </label>
-                <label>
-                  Začátek v pondělí
-                  <input name="start" type="datetime-local" value={pollEdit?.start || defaultPollStart} required />
-                </label>
-                <label>
-                  Konec ve stejném týdnu
-                  <input name="end" type="datetime-local" value={pollEdit?.end || defaultPollEnd} required />
-                </label>
-                <label>
-                  Možnosti · každá na samostatný řádek
-                  <textarea name="options" required>{pollEdit?.options.join('\n') ?? ''}</textarea>
-                </label>
+                <section class="compose-card">
+                  <header class="compose-card-head">
+                    <span class="compose-num">01</span>
+                    <h3>Zadání ankety</h3>
+                    <span class="compose-card-note">Otázka a termín</span>
+                  </header>
+                  <div class="compose-card-body">
+                    <div class="compose-grid">
+                      <label class="field field-span-6">
+                        <span class="field-label">Otázka <span class="field-help">max. 255 znaků</span></span>
+                        <input name="title" type="text" value={pollEdit?.title ?? ''} required maxlength="255" />
+                      </label>
+                      <label class="field field-span-3">
+                        Začátek v pondělí
+                        <input name="start" type="datetime-local" value={pollEdit?.start || defaultPollStart} required />
+                      </label>
+                      <label class="field field-span-3">
+                        Konec ve stejném týdnu
+                        <input name="end" type="datetime-local" value={pollEdit?.end || defaultPollEnd} required />
+                      </label>
+                      <label class="field field-span-6">
+                        Možnosti · každá na samostatný řádek
+                        <textarea name="options" required>{pollEdit?.options.join('\n') ?? ''}</textarea>
+                      </label>
+                    </div>
+                  </div>
+                </section>
               </>
             )}
 
-            <button class="btn blue" type="submit">{submitLabel}</button>
-            {draftMode ? (
-              <a href="/redakce/draft">Zrušit úpravy</a>
-            ) : (
-              editParam && Object.hasOwn(RECORD_TABS, tab) && <a href={`/redakce/${tab}`}>Zrušit úpravy</a>
-            )}
+            <div class="compose-actions">
+              <button class="btn blue compose-submit" type="submit">
+                <Icon name="check" />
+                {submitLabel}
+              </button>
+              {formKind === 'article'
+                ? draftMode
+                  ? <a class="compose-cancel" href="/redakce/draft">Zrušit úpravy</a>
+                  : articleEdit?.slug && <a class="compose-cancel" href="/redakce/article">Zrušit úpravy</a>
+                : draftMode
+                  ? <a class="compose-cancel" href="/redakce/draft">Zrušit úpravy</a>
+                  : editParam && Object.hasOwn(RECORD_TABS, tab) && <a class="compose-cancel" href={`/redakce/${tab}`}>Zrušit úpravy</a>}
+            </div>
           </form>
 
           {formKind === 'article' && (
@@ -646,117 +797,195 @@ const submitLabel = draftMode
 
       {tab === 'discussion' && discussionData && (
         <>
-          <h2>Diskuze</h2>
-          <p>Posledních 100 zpráv ze všech článků. Smazáním zprávy se odstraní i její odpovědi a lajky.</p>
+          <header class="admin-head">
+            <div>
+              <span class="admin-eyebrow">Redakce · Diskuze</span>
+              <h2>Diskuze</h2>
+            </div>
+            <div class="admin-count">
+              <span>Zobrazené zprávy</span>
+              <strong>{discussionData.length}</strong>
+            </div>
+          </header>
+          <p class="admin-desc">Posledních 100 zpráv ze všech článků. Smazáním zprávy se odstraní i její odpovědi a lajky.</p>
           {discussionData.length === 0 ? (
-            <p class="empty">Zatím žádné zprávy.</p>
+            <div class="admin-empty">
+              <Icon name="chat" />
+              <p>Zatím žádné zprávy.</p>
+            </div>
           ) : (
-            discussionData.map((m) => (
-              <div class="draft">
-                <div class="draft-head">
-                  <span class="draft-kind">{m.parentId ? 'Odpověď' : 'Zpráva'}</span>
-                  <small>{m.timeLabel}</small>
-                </div>
-                <strong>{m.author} · {m.articleTitle}</strong>
-                <p class="discussion-mod-body">{m.body}</p>
-                <div class="draft-actions">
-                  <a class="btn" href={`/clanek/${m.articleSlug}?zprava=${m.id}#zprava-${m.id}`} target="_blank" rel="noopener">Otevřít v článku</a>
-                  <form
-                    method="post"
-                    action="/api/admin/discussion/delete"
-                    data-confirm="danger"
-                    data-confirm-title="Smazat zprávu?"
-                    data-confirm-text="Zpráva i všechny její odpovědi a lajky se nenávratně smažou."
-                    data-confirm-label="Smazat zprávu"
-                  >
-                    <input type="hidden" name="messageId" value={m.id} />
-                    <button class="btn" type="submit">Smazat</button>
-                  </form>
-                </div>
-              </div>
-            ))
+            <div class="mod-list">
+              {discussionData.map((m) => (
+                <article class="mod-card">
+                  <header class="mod-card-head">
+                    <span class="mod-kind">{m.parentId ? 'Odpověď' : 'Zpráva'}</span>
+                    <small class="mod-time">{m.timeLabel}</small>
+                  </header>
+                  <div class="mod-card-body">
+                    <strong class="mod-title">{m.author} · {m.articleTitle}</strong>
+                    <p class="discussion-mod-body">{m.body}</p>
+                  </div>
+                  <footer class="mod-card-foot">
+                    <a class="btn btn-sm" href={`/clanek/${m.articleSlug}?zprava=${m.id}#zprava-${m.id}`} target="_blank" rel="noopener">Otevřít v článku</a>
+                    <form
+                      method="post"
+                      action="/api/admin/discussion/delete"
+                      data-confirm="danger"
+                      data-confirm-title="Smazat zprávu?"
+                      data-confirm-text="Zpráva i všechny její odpovědi a lajky se nenávratně smažou."
+                      data-confirm-label="Smazat zprávu"
+                    >
+                      <input type="hidden" name="messageId" value={m.id} />
+                      <button class="btn btn-sm" type="submit">Smazat</button>
+                    </form>
+                  </footer>
+                </article>
+              ))}
+            </div>
           )}
         </>
       )}
 
-      {tab === 'poll' && (
-        <div class="links">
-          <a href="/api/admin/polls.csv">Exportovat anonymní CSV</a>
-          <a href="/ankety">Výsledky</a>
-        </div>
+      {tab === 'article' && (
+        <section class="compose-existing">
+          <header class="compose-existing-head">
+            <h3>Existující články</h3>
+            <span>{data!.articles.length}</span>
+          </header>
+          {data!.articles.length === 0 ? (
+            <p class="empty">Zatím tu nejsou žádné články.</p>
+          ) : (
+            <div class="existing-list">
+              {data!.articles.map((a) => {
+                const status = a.draft ? 'Koncept' : a.date > nowIso ? 'Plánováno' : '';
+                return (
+                  <a class="existing-row" href={`/redakce/article?edit=${encodeURIComponent(a.slug)}`}>
+                    <span class="existing-main">
+                      <strong>{a.title}</strong>
+                      <small>{common.sectionMap[a.cat]?.name ?? a.cat} · {a.date.slice(0, 16).replace('T', ' ')}</small>
+                    </span>
+                    {status && <span class:list={['existing-status', status === 'Koncept' && 'is-draft']}>{status}</span>}
+                    <span class="existing-act">{isSuper ? 'Upravit' : 'Navrhnout úpravu'} <Icon name="up" /></span>
+                  </a>
+                );
+              })}
+            </div>
+          )}
+        </section>
       )}
-
-      {tab === 'article' &&
-        data!.articles.map((a) => (
-          <div class="row">
-            <span>
-              {a.title}
-              <small>{a.date} {a.draft ? '· Koncept' : a.date > nowIso ? '· Plánováno' : ''}</small>
-            </span>
-            <a href={`/redakce/article?edit=${encodeURIComponent(a.slug)}`}>{isSuper ? 'Upravit' : 'Navrhnout úpravu'}</a>
-          </div>
-        ))}
 
       {tab === 'author' && (
         <>
-          <h2>Autoři</h2>
-          <p>Autor článku je vždy účet redakce. Jméno autora se bere z uživatelského jména účtu a změníš ho v profilu účtu.</p>
-          {data!.authorAccounts.length === 0 ? (
-            <p class="empty">Zatím žádné účty redakce.</p>
-          ) : (
-            data!.authorAccounts.map((a) => (
-              <div class="row">
-                <span>
-                  {a.username}
-                  <small>{a.email}</small>
-                </span>
-                {a.authorId ? (
-                  <a href={`/autor/${a.authorId}`}>Články autora</a>
-                ) : (
-                  <small>Zatím bez článků</small>
-                )}
+          <header class="admin-head">
+            <div>
+              <span class="admin-eyebrow">Redakce · Autoři</span>
+              <h2>Autoři</h2>
+            </div>
+            <div class="admin-count">
+              <span>Účty</span>
+              <strong>{data!.authorAccounts.length}</strong>
+            </div>
+          </header>
+          <p class="admin-desc">Autor článku je vždy účet redakce. Jméno autora se bere z uživatelského jména účtu a změníš ho v profilu účtu.</p>
+          <section class="panel">
+            <header class="panel-head">
+              <h3>Účty redakce</h3>
+              <span class="panel-count">{data!.authorAccounts.length}</span>
+            </header>
+            {data!.authorAccounts.length === 0 ? (
+              <p class="panel-empty">Zatím žádné účty redakce.</p>
+            ) : (
+              <div class="admin-list">
+                {data!.authorAccounts.map((a) => (
+                  <div class="admin-item">
+                    <span class="admin-item-main">
+                      <strong>{a.username}</strong>
+                      <small>{a.email}</small>
+                    </span>
+                    {a.authorId ? (
+                      <a class="admin-act" href={`/autor/${a.authorId}`}>Články autora <Icon name="up" /></a>
+                    ) : (
+                      <small class="admin-muted">Zatím bez článků</small>
+                    )}
+                  </div>
+                ))}
               </div>
-            ))
-          )}
+            )}
+          </section>
           {data!.legacyAuthors.length > 0 && (
-            <>
-              <h2>Autoři bez účtu</h2>
-              <p>Staré záznamy zůstaly u původních článků. Nové články jdou přiřadit jen k účtům redakce.</p>
-              {data!.legacyAuthors.map((a) => (
-                <div class="row">
-                  <span>
-                    {a.name}
-                    <small>bez účtu</small>
-                  </span>
-                  <a href={`/autor/${a.id}`}>Články autora</a>
-                </div>
-              ))}
-            </>
+            <section class="panel panel-gap">
+              <header class="panel-head">
+                <h3>Autoři bez účtu</h3>
+                <span class="panel-count">{data!.legacyAuthors.length}</span>
+              </header>
+              <p class="panel-note">Staré záznamy zůstaly u původních článků. Nové články jdou přiřadit jen k účtům redakce.</p>
+              <div class="admin-list">
+                {data!.legacyAuthors.map((a) => (
+                  <div class="admin-item">
+                    <span class="admin-item-main">
+                      <strong>{a.name}</strong>
+                      <small>bez účtu</small>
+                    </span>
+                    <a class="admin-act" href={`/autor/${a.id}`}>Články autora <Icon name="up" /></a>
+                  </div>
+                ))}
+              </div>
+            </section>
           )}
         </>
       )}
 
-      {tab === 'term' &&
-        data!.terms.map((t) => (
-          <div class="row">
-            <span>
-              {t.title}
-              <small>{t.date}</small>
-            </span>
-            <a href={`/redakce/term?edit=${encodeURIComponent(t.slug)}`}>Upravit</a>
-          </div>
-        ))}
+      {tab === 'term' && (
+        <section class="compose-existing">
+          <header class="compose-existing-head">
+            <h3>Existující pojmy</h3>
+            <span>{data!.terms.length}</span>
+          </header>
+          {data!.terms.length === 0 ? (
+            <p class="empty">Zatím tu nejsou žádné pojmy.</p>
+          ) : (
+            <div class="existing-list">
+              {data!.terms.map((t) => (
+                <a class="existing-row" href={`/redakce/term?edit=${encodeURIComponent(t.slug)}`}>
+                  <span class="existing-main">
+                    <strong>{t.title}</strong>
+                    <small>{t.area} · {t.date}</small>
+                  </span>
+                  <span class="existing-act">Upravit <Icon name="up" /></span>
+                </a>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
-      {tab === 'poll' &&
-        data!.polls.map((p) => (
-          <div class="row">
-            <span>
-              {p.title}
-              <small>{p.week} · {fmtDate(p.week)} · {p.total} hlasů</small>
-            </span>
-            <a href={`/redakce/poll?edit=${encodeURIComponent(p.week)}`}>Upravit</a>
-          </div>
-        ))}
+      {tab === 'poll' && (
+        <section class="compose-existing">
+          <header class="compose-existing-head">
+            <h3>Existující ankety</h3>
+            <div class="compose-existing-tools">
+              <span>{data!.polls.length}</span>
+              <a class="admin-link" href="/api/admin/polls.csv">Exportovat anonymní CSV</a>
+              <a class="admin-link" href="/ankety">Výsledky</a>
+            </div>
+          </header>
+          {data!.polls.length === 0 ? (
+            <p class="empty">Zatím tu nejsou žádné ankety.</p>
+          ) : (
+            <div class="existing-list">
+              {data!.polls.map((p) => (
+                <a class="existing-row" href={`/redakce/poll?edit=${encodeURIComponent(p.week)}`}>
+                  <span class="existing-main">
+                    <strong>{p.title}</strong>
+                    <small>{p.week} · {fmtDate(p.week)} · {p.total} hlasů</small>
+                  </span>
+                  <span class="existing-act">Upravit <Icon name="up" /></span>
+                </a>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
         </div>
       </div>
     </div>

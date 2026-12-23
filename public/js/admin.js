@@ -2306,3 +2306,17 @@
     }
   });
 })();
+
+/* ---------- Redakce: počítadlo znaků v poli Název ---------- */
+(function setupTitleCharCounters() {
+  const inputs = document.querySelectorAll('input[name="title"][maxlength]');
+  inputs.forEach((inp) => {
+    const field = inp.closest('.field');
+    const counter = field ? field.querySelector('[data-char-counter]') : null;
+    if (!counter) return;
+    const max = Number(counter.dataset.max || inp.getAttribute('maxlength') || 0);
+    const update = () => { counter.textContent = inp.value.length + '/' + max; };
+    inp.addEventListener('input', update);
+    update();
+  });
+})();

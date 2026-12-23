@@ -30,18 +30,38 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
   if (!stored) applyTheme(e.matches ? 'dark' : 'light', false);
 });
 
+function setPopInert(on) {
+  const p = $('#nl-pop');
+  if (!p) return;
+  for (const el of document.body.children) {
+    if (el === p) continue;
+    if (on) {
+      if (!el.hasAttribute('inert')) {
+        el.setAttribute('inert', '');
+        el.dataset.popInert = '1';
+      }
+    } else if (el.dataset.popInert === '1') {
+      el.removeAttribute('inert');
+      delete el.dataset.popInert;
+    }
+  }
+  document.body.classList.toggle('nl-open', on);
+}
 function closePop() {
   const p = $('#nl-pop');
   if (!p || p.hidden) return;
   p.hidden = true;
+  setPopInert(false);
   try {
     sessionStorage.setItem('mtg-nl-dismissed', '1');
   } catch {}
+  $('[data-do="nl-open"]')?.focus();
 }
 function openPop() {
   const p = $('#nl-pop');
   if (!p) return;
   p.hidden = false;
+  setPopInert(true);
   p.querySelector('input[type=email]')?.focus();
 }
 const pop = $('#nl-pop');
@@ -52,8 +72,9 @@ if (pop) {
     try {
       dismissed = sessionStorage.getItem('mtg-nl-dismissed') === '1';
     } catch {}
-    if (dismissed) return;
+    if (dismissed || !pop.hidden) return;
     pop.hidden = false;
+    setPopInert(true);
     pop.querySelector('input[type=email]')?.focus();
   }, 10000);
 }
@@ -194,10 +215,32 @@ function progress() {
 window.addEventListener('scroll', progress, { passive: true });
 
 document.addEventListener('keydown', (e) => {
+  const p = $('#nl-pop');
+  if (p && !p.hidden) {
+    if (e.key === 'Escape') {
+      closePop();
+      return;
+    }
+    if (e.key === 'Tab') {
+      const f = [...p.querySelectorAll('button, input, a[href], [tabindex]:not([tabindex="-1"])')].filter(
+        (el) => !el.disabled && el.offsetParent !== null,
+      );
+      if (!f.length) return;
+      const first = f[0];
+      const last = f[f.length - 1];
+      const active = document.activeElement;
+      if (e.shiftKey && (active === first || !p.contains(active))) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (active === last || !p.contains(active))) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+    return;
+  }
   if (e.key !== 'Escape') return;
-  if ($('#nl-pop') && !$('#nl-pop').hidden) {
-    closePop();
-  } else if ($('.drop.open')) {
+  if ($('.drop.open')) {
     drop(false);
     $('.drop button')?.focus();
   } else if ($('nav.expanded')) {
@@ -290,6 +333,59 @@ if (staffSide) {
   syncSide();
   mqSide.addEventListener('change', syncSide);
 }
+
+document.addEventListener('click', async (e) => {
+  const olderLink = e.target?.closest?.('.older[href*="limit="]');
+  if (!olderLink) return;
+  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+  const feed = olderLink.closest('.feed');
+  const href = olderLink.getAttribute('href');
+  if (!feed || !href) return;
+  e.preventDefault();
+  if (olderLink.dataset.loading === '1') return;
+  olderLink.dataset.loading = '1';
+  olderLink.setAttribute('aria-busy', 'true');
+  let newOlder = null;
+  try {
+    const res = await fetch(href, { headers: { accept: 'text/html' } });
+    if (!res.ok) throw new Error('fetch');
+    const html = await res.text();
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const newFeed = doc.querySelector('.feed');
+    newOlder = newFeed?.querySelector('.older');
+    if (!newFeed || !newOlder) throw new Error('parse');
+    const existing = feed.querySelectorAll('.entry').length;
+    const children = [...newFeed.children];
+    let seen = 0;
+    let start = -1;
+    for (let i = 0; i < children.length; i++) {
+      if (children[i].matches('.entry')) {
+        seen++;
+        if (seen === existing) {
+          start = i + 1;
+          break;
+        }
+      }
+    }
+    const end = children.indexOf(newOlder);
+    if (start === -1 || end <= start) throw new Error('boundary');
+    const frag = document.createDocumentFragment();
+    for (let i = start; i < end; i++) frag.append(document.importNode(children[i], true));
+    const scrollY = window.scrollY;
+    feed.insertBefore(frag, olderLink);
+    const next = document.importNode(newOlder, true);
+    delete next.dataset.loading;
+    next.removeAttribute('aria-busy');
+    olderLink.replaceWith(next);
+    history.replaceState(history.state, '', href);
+    window.scrollTo(0, scrollY);
+  } catch {
+    if (!newOlder) location.href = href;
+  } finally {
+    delete olderLink.dataset.loading;
+    olderLink.removeAttribute('aria-busy');
+  }
+});
 
 place();
 progress();

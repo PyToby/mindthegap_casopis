@@ -10,7 +10,8 @@ const common = await getCommon();
 const user = Astro.locals.user;
 const from = Astro.url.searchParams.get('from') ?? '';
 const to = Astro.url.searchParams.get('to') ?? '';
-const list = await getArticles({ from: from || undefined, to: to || undefined });
+const invalidRange = Boolean(from && to && from > to);
+const list = invalidRange ? [] : await getArticles({ from: from || undefined, to: to || undefined });
 const reversedIssues = [...common.issues].reverse();
 ---
 <Base title="Archiv" common={common} user={user}>
@@ -28,7 +29,9 @@ const reversedIssues = [...common.issues].reverse();
       <button class="btn" type="button" data-do="reset">Vše</button>
     </form>
     <div id="results">
-      {list.length > 0 ? (
+      {invalidRange ? (
+        <p class="notice" role="alert">Datum Od musí být dříve než datum Do. Zadej data ve správném pořadí.</p>
+      ) : list.length > 0 ? (
         <>
           <FeaturedArticle article={list[0]} sections={common.sections} />
           <ArticleTimeline list={list.slice(1)} sections={common.sections} today={common.today} />
