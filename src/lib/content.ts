@@ -518,13 +518,21 @@ export async function getAdminData() {
   };
 }
 
-export async function getUserVotes(userId: string) {
-  return db
-    .select({ week: polls.weekStart, title: polls.title })
+/** Polls the user voted in, with full option results and the user's own choice. */
+export async function getUserVotes(userId: string): Promise<PollView[]> {
+  const voted = await db
+    .select({ pollId: polls.id })
     .from(pollVotes)
     .innerJoin(polls, eq(polls.id, pollVotes.pollId))
     .where(eq(pollVotes.userId, userId))
     .orderBy(desc(polls.weekStart));
+  if (voted.length === 0) return [];
+  const pollRows = await db
+    .select()
+    .from(polls)
+    .where(inArray(polls.id, voted.map((v) => v.pollId)));
+  const views = await loadPollViews(pollRows, userId);
+  return views.sort((a, b) => b.week.localeCompare(a.week));
 }
 
 export function normalizeText(s: string): string {

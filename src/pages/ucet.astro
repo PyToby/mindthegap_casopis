@@ -1,8 +1,9 @@
 ---
 import Base from '../layouts/Base.astro';
-import { getUserVotes } from '../lib/content';
+import Icon from '../components/Icon.astro';
+import { getUserVotes, sectionLabel } from '../lib/content';
 import { getUserDiscussionActivity } from '../lib/discussion';
-import { fmtDate } from '../lib/dates';
+import { DAY_MS, fmtDate, isoDay, midnight, weekNo } from '../lib/dates';
 import { getCommon } from '../lib/page';
 
 const common = await getCommon();
@@ -12,81 +13,382 @@ if (recovery) Astro.cookies.delete('mtg_recovery', { path: '/' });
 const votes = user ? await getUserVotes(user.id) : [];
 const activity = user ? await getUserDiscussionActivity(user.id) : { messages: [], likes: [] };
 const subscribed = user?.subscribed ?? false;
+
+const plural = (n: number, one: string, few: string, many: string) =>
+  n === 1 ? one : n >= 2 && n <= 4 ? few : many;
+const voteCount = (n: number) => `${n} ${plural(n, 'hlas', 'hlasy', 'hlasů')}`;
+const pollYear = (week: string) => isoDay(midnight(week) + 3 * DAY_MS).slice(0, 4);
+const roleLabels: Record<string, string> = { admin: 'Hlavní admin', editor: 'Redaktor', moderator: 'Moderátor' };
+const roleLabel = user ? (user.adminRole ? (roleLabels[user.adminRole] ?? 'Redakce') : 'Čtenář') : '';
+const lastMessage = activity.messages[0];
+const lastLike = activity.likes[0];
 ---
+
 <Base title="Můj účet" common={common} user={user}>
-  <div class="narrow">
-    {!user ? (
-      <>
-        <h1>Můj účet</h1>
-        <p>Přihlas se pro zobrazení svého profilu.</p>
-        <a class="btn blue" href="/prihlasit">Přihlásit se</a>
-      </>
-    ) : (
-      <>
-        <h1>Můj účet</h1>
-        {recovery && (
-          <div class="notice">
-            Ulož si jednorázově zobrazený kód pro obnovu hesla. <strong>{recovery}</strong>
-          </div>
-        )}
-        <p>{user.email}</p>
-        <form class="form" method="post" action="/api/auth/profile">
-          <label>
-            Uživatelské jméno
-            <input name="username" type="text" value={user.username} required minlength="2" maxlength="45" autocomplete="nickname" />
-          </label>
-          <label>
-            <input type="checkbox" name="subscribe" checked={subscribed} />Odběr newsletteru (zatím bez rozesílky)
-          </label>
-          <button class="btn blue" type="submit">Uložit změny</button>
-        </form>
-        <div class="links">
-          {user.isAdmin && <a href="/redakce">Redakce</a>}
-          <form method="post" action="/api/auth/logout"><button type="submit">Odhlásit se</button></form>
-          <form
-            method="post"
-            action="/api/auth/delete"
-            onsubmit="return confirm('Opravdu smazat profil MTG a zrušit odběr? Tuto akci nelze vrátit.')"
-          >
-            <button type="submit">Smazat účet MTG</button>
-          </form>
+  {!user ? (
+    <div class="narrow">
+      <h1>Můj účet</h1>
+      <p>Přihlas se pro zobrazení svého profilu.</p>
+      <a class="btn blue" href="/prihlasit">Přihlásit se</a>
+    </div>
+  ) : (
+    <div class="staff profile">
+      <header class="compose-head profile-head">
+        <div class="compose-heading">
+          <span class="compose-eyebrow">Můj účet · {roleLabel}</span>
+          <h1>{user.username}</h1>
         </div>
-        <h2>Moje ankety</h2>
-        {votes.length > 0 ? (
-          votes.map((v) => (
-            <a class="row" href={`/ankety/${v.week}`}>{fmtDate(v.week)} · {v.title}</a>
-          ))
-        ) : (
-          <p>Zatím jsi nehlasoval.</p>
-        )}
-        <a class="textlink" href="/anketa">Přejít k anketě →</a>
-        <h2>Moje diskuse</h2>
-        {activity.messages.length > 0 ? (
-          activity.messages.map((m) => (
-            <a class="row account-msg" href={`/clanek/${m.articleSlug}?zprava=${m.id}#zprava-${m.id}`}>
-              <span>
-                {m.excerpt}
-                <small>{m.parentId ? 'Odpověď' : 'Zpráva'} · {m.articleTitle} · {m.timeLabel}</small>
-              </span>
+        <div class="compose-by profile-id">
+          <span>Přihlášen jako</span>
+          <strong>{user.email}</strong>
+        </div>
+      </header>
+
+      {recovery && (
+        <div class="notice profile-notice">
+          Ulož si jednorázově zobrazený kód pro obnovu hesla. <strong>{recovery}</strong>
+        </div>
+      )}
+
+      <div class="staff-layout">
+        <details class="staff-side profile-side">
+          <summary>Sekce profilu <Icon name="chev" /></summary>
+          <div class="staff-nav profile-nav">
+            <p class="staff-nav-label">Přehled</p>
+            <a href="#profil" aria-current="page">
+              <span>Profil a nastavení</span>
             </a>
-          ))
-        ) : (
-          <p>Zatím jsi v diskusi nic nenapsal.</p>
-        )}
-        <h2>Zprávy, které se mi líbí</h2>
-        {activity.likes.length > 0 ? (
-          activity.likes.map((l) => (
-            <a class="row account-msg" href={`/clanek/${l.articleSlug}?zprava=${l.id}#zprava-${l.id}`}>
-              <span>
-                {l.excerpt}
-                <small>{l.author} · {l.articleTitle} · {l.timeLabel}</small>
-              </span>
+            <a href="#ankety">
+              <span>Moje ankety</span>
+              <b class="profile-nav-count">{votes.length}</b>
             </a>
-          ))
-        ) : (
-          <p>Zatím se ti nelíbí žádná zpráva.</p>
-        )}
-      </>
-    )}
-  </div>
+            <a href="#diskuse">
+              <span>Moje diskuse</span>
+              <b class="profile-nav-count">{activity.messages.length}</b>
+            </a>
+            <a href="#libi">
+              <span>Líbí se mi</span>
+              <b class="profile-nav-count">{activity.likes.length}</b>
+            </a>
+            <p class="staff-nav-label">Rychle</p>
+            <a href="/anketa">
+              <span>Aktuální anketa</span>
+              <Icon name="up" />
+            </a>
+            {user.isAdmin && (
+              <a href="/redakce">
+                <span>Redakce</span>
+                <Icon name="up" />
+              </a>
+            )}
+            <p class="staff-nav-label">Účet</p>
+            <form method="post" action="/api/auth/logout">
+              <button class="profile-nav-btn" type="submit">Odhlásit se</button>
+            </form>
+            <a href="#smazat" class="profile-nav-danger">
+              <span>Smazat účet</span>
+              <Icon name="trash" />
+            </a>
+          </div>
+        </details>
+
+        <div class="staff-main profile-main">
+          <details class="profile-section" id="profil" data-profile-section open>
+            <summary class="profile-section-summary">
+              <span class="compose-num">01</span>
+              <span class="profile-section-title">
+                <strong>Profil a nastavení</strong>
+                <small>Jméno, e-mail a odběr novinek</small>
+              </span>
+              <span class="profile-chev"><Icon name="chev" /></span>
+            </summary>
+            <div class="profile-section-body">
+              <form class="compose-form profile-form" method="post" action="/api/auth/profile">
+                <div class="compose-grid">
+                  <label class="field field-span-3">
+                    Uživatelské jméno
+                    <input
+                      name="username"
+                      type="text"
+                      value={user.username}
+                      required
+                      minlength="2"
+                      maxlength="45"
+                      autocomplete="nickname"
+                    />
+                  </label>
+                  <div class="field field-span-3">
+                    <span class="field-label">E-mail</span>
+                    <span class="profile-readonly">{user.email}</span>
+                    <small class="profile-field-note">E-mail je přihlašovací jméno účtu.</small>
+                  </div>
+                </div>
+                <label class="profile-sub">
+                  <input type="checkbox" name="subscribe" checked={subscribed} />
+                  <span>
+                    <strong>Odběr newsletteru</strong>
+                    <small>Zatím bez rozesílky. E-mailem nic neposíláme.</small>
+                  </span>
+                </label>
+                <div class="compose-actions">
+                  <button class="btn blue compose-submit" type="submit"><Icon name="check" /> Uložit změny</button>
+                </div>
+              </form>
+            </div>
+          </details>
+
+          <details class="profile-section" id="ankety" data-profile-section>
+            <summary class="profile-section-summary">
+              <span class="compose-num">02</span>
+              <span class="profile-section-title">
+                <strong>Moje ankety</strong>
+                <small>{votes.length ? `Poslední hlas ${fmtDate(votes[0].week)}` : 'Zatím bez hlasu'}</small>
+              </span>
+              <span class="profile-section-count" aria-label={voteCount(votes.length)}>{votes.length}</span>
+              <span class="profile-chev"><Icon name="chev" /></span>
+            </summary>
+            <div class="profile-section-body">
+              {votes.length > 0 ? (
+                <div class="acct-list">
+                  {votes.map((poll) => {
+                    const myOption = poll.options.find((o) => o.id === poll.mine);
+                    return (
+                      <article class="acct-card acct-poll">
+                        <a class="acct-tile" href={`/ankety/${poll.week}`} aria-label={`Otevřít anketu ${poll.title}`}>
+                          <span class="acct-tile-label">Týden</span>
+                          <strong>{String(weekNo(poll.week)).padStart(2, '0')}</strong>
+                          <small>{pollYear(poll.week)}</small>
+                        </a>
+                        <div class="acct-card-main">
+                          <div class="acct-card-top">
+                            <span class="acct-tag">Anketa</span>
+                            <time>{fmtDate(poll.week)}</time>
+                          </div>
+                          <h3 class="acct-card-title">{poll.title}</h3>
+                          {myOption && (
+                            <p class="acct-vote">
+                              Tvůj hlas: <strong>{myOption.text}</strong> ({myOption.percent} %)
+                            </p>
+                          )}
+                          <div class="acct-results">
+                            {poll.options.map((o) => (
+                              <div class:list={['acct-result', o.id === poll.mine && 'is-mine']}>
+                                <div class="acct-result-head">
+                                  <span>
+                                    {o.id === poll.mine && <Icon name="check" />}
+                                    {o.text}
+                                  </span>
+                                  <b>{o.percent} %</b>
+                                </div>
+                                <i><em style={`width:${o.percent}%`}></em></i>
+                              </div>
+                            ))}
+                          </div>
+                          <div class="acct-foot">
+                            <small>{voteCount(poll.total)} · {fmtDate(poll.start)} – {fmtDate(poll.end)}</small>
+                            <a class="acct-act" href={`/ankety/${poll.week}`}>
+                              Otevřít anketu <Icon name="up" />
+                            </a>
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div class="profile-empty">
+                  <Icon name="graph" />
+                  <p>Zatím jsi v žádné anketě nehlasoval. Hlasuj v aktuální anketě.</p>
+                  <a class="btn btn-sm blue" href="/anketa">Hlasovat v anketě</a>
+                </div>
+              )}
+            </div>
+          </details>
+
+          <details class="profile-section" id="diskuse" data-profile-section>
+            <summary class="profile-section-summary">
+              <span class="compose-num">03</span>
+              <span class="profile-section-title">
+                <strong>Moje diskuse</strong>
+                <small>
+                  {lastMessage
+                    ? `${lastMessage.parentId ? 'Odpověď' : 'Zpráva'} · ${lastMessage.timeLabel}`
+                    : 'Zatím bez zpráv'}
+                </small>
+              </span>
+              <span
+                class="profile-section-count"
+                aria-label={`${activity.messages.length} ${plural(activity.messages.length, 'zpráva', 'zprávy', 'zpráv')}`}
+              >
+                {activity.messages.length}
+              </span>
+              <span class="profile-chev"><Icon name="chev" /></span>
+            </summary>
+            <div class="profile-section-body">
+              {activity.messages.length > 0 ? (
+                <div class="acct-list">
+                  {activity.messages.map((m) => (
+                    <article class="acct-card">
+                      {m.articleCover ? (
+                        <a class="acct-thumb" href={`/clanek/${m.articleSlug}`} tabindex="-1" aria-hidden="true">
+                          <img src={m.articleCover} alt="" width="168" height="128" loading="lazy" decoding="async" />
+                        </a>
+                      ) : (
+                        <a class="acct-thumb acct-thumb-empty" href={`/clanek/${m.articleSlug}`} tabindex="-1" aria-hidden="true">
+                          <Icon name="chat" />
+                        </a>
+                      )}
+                      <div class="acct-card-main">
+                        <div class="acct-card-top">
+                          <span class:list={['acct-tag', m.parentId && 'is-reply']}>
+                            {m.parentId ? 'Odpověď' : 'Zpráva'}
+                          </span>
+                          <time>{m.timeLabel}</time>
+                        </div>
+                        <a class="acct-context" href={`/clanek/${m.articleSlug}`}>
+                          <span class="category">{sectionLabel(common.sections, m.articleSection)}</span>
+                          <strong>{m.articleTitle}</strong>
+                        </a>
+                        <p class="acct-quote">{m.excerpt}</p>
+                        <div class="acct-foot">
+                          <a class="acct-act" href={`/clanek/${m.articleSlug}?zprava=${m.id}#zprava-${m.id}`}>
+                            Otevřít v článku <Icon name="up" />
+                          </a>
+                        </div>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <div class="profile-empty">
+                  <Icon name="chat" />
+                  <p>Zatím jsi v diskusi nic nenapsal. Diskuze je pod každým článkem.</p>
+                  <a class="btn btn-sm blue" href="/">Prohlédnout články</a>
+                </div>
+              )}
+            </div>
+          </details>
+
+          <details class="profile-section" id="libi" data-profile-section>
+            <summary class="profile-section-summary">
+              <span class="compose-num">04</span>
+              <span class="profile-section-title">
+                <strong>Zprávy, které se mi líbí</strong>
+                <small>{lastLike ? `Naposledy ${lastLike.timeLabel}` : 'Zatím bez oblíbených'}</small>
+              </span>
+              <span
+                class="profile-section-count"
+                aria-label={`${activity.likes.length} ${plural(activity.likes.length, 'zpráva', 'zprávy', 'zpráv')}`}
+              >
+                {activity.likes.length}
+              </span>
+              <span class="profile-chev"><Icon name="chev" /></span>
+            </summary>
+            <div class="profile-section-body">
+              {activity.likes.length > 0 ? (
+                <div class="acct-list">
+                  {activity.likes.map((l) => (
+                    <article class="acct-card">
+                      {l.articleCover ? (
+                        <a class="acct-thumb" href={`/clanek/${l.articleSlug}`} tabindex="-1" aria-hidden="true">
+                          <img src={l.articleCover} alt="" width="168" height="128" loading="lazy" decoding="async" />
+                        </a>
+                      ) : (
+                        <a class="acct-thumb acct-thumb-empty" href={`/clanek/${l.articleSlug}`} tabindex="-1" aria-hidden="true">
+                          <Icon name="heart" />
+                        </a>
+                      )}
+                      <div class="acct-card-main">
+                        <div class="acct-card-top">
+                          <span class="acct-tag is-like"><Icon name="heart" /> Líbí se mi</span>
+                          <time>{l.timeLabel}</time>
+                        </div>
+                        <a class="acct-context" href={`/clanek/${l.articleSlug}`}>
+                          <span class="category">{sectionLabel(common.sections, l.articleSection)}</span>
+                          <strong>{l.articleTitle}</strong>
+                        </a>
+                        <p class="acct-quote">{l.excerpt}</p>
+                        <div class="acct-foot">
+                          <small class="acct-author">Autor zprávy: {l.author}</small>
+                          <a class="acct-act" href={`/clanek/${l.articleSlug}?zprava=${l.id}#zprava-${l.id}`}>
+                            Otevřít v článku <Icon name="up" />
+                          </a>
+                        </div>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <div class="profile-empty">
+                  <Icon name="heart" />
+                  <p>Zatím se ti nelíbí žádná zpráva. Srdíčkem můžeš označit užitečné zprávy v diskuzích.</p>
+                  <a class="btn btn-sm blue" href="/">Prohlédnout články</a>
+                </div>
+              )}
+            </div>
+          </details>
+
+          <details class="profile-section profile-danger" id="smazat" data-profile-section>
+            <summary class="profile-section-summary">
+              <span class="compose-num">05</span>
+              <span class="profile-section-title">
+                <strong>Smazat účet</strong>
+                <small>Nevratná akce</small>
+              </span>
+              <span class="profile-chev"><Icon name="chev" /></span>
+            </summary>
+            <div class="profile-section-body">
+              <p class="profile-danger-note">
+                Smazáním účtu MTG se zruší odběr newsletteru a účet se nenávratně odstraní.
+              </p>
+              <form
+                method="post"
+                action="/api/auth/delete"
+                onsubmit="return confirm('Opravdu smazat profil MTG a zrušit odběr? Tuto akci nelze vrátit.')"
+              >
+                <button class="btn profile-danger-btn" type="submit"><Icon name="trash" /> Smazat účet MTG</button>
+              </form>
+            </div>
+          </details>
+        </div>
+      </div>
+    </div>
+
+    <script is:inline>
+      (function () {
+        var nav = document.querySelector('.profile-nav');
+        if (!nav) return;
+        var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        var links = Array.prototype.slice.call(nav.querySelectorAll('a[href^="#"]'));
+        var side = document.querySelector('.profile-side');
+        function markCurrent(id) {
+          links.forEach(function (a) {
+            if (a.getAttribute('href') === '#' + id) a.setAttribute('aria-current', 'page');
+            else a.removeAttribute('aria-current');
+          });
+        }
+        function openTarget(id) {
+          var el = document.getElementById(id);
+          if (el && el.tagName === 'DETAILS') el.open = true;
+          return el;
+        }
+        links.forEach(function (a) {
+          a.addEventListener('click', function (e) {
+            var id = a.getAttribute('href').slice(1);
+            var el = openTarget(id);
+            if (!el) return;
+            e.preventDefault();
+            markCurrent(id);
+            if (side && matchMedia('(max-width: 880px)').matches) side.open = false;
+            if (history.replaceState) history.replaceState(null, '', '#' + id);
+            el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+          });
+        });
+        if (location.hash) {
+          var id = location.hash.slice(1);
+          if (openTarget(id)) markCurrent(id);
+        }
+      })();
+    </script>
+  )}
 </Base>

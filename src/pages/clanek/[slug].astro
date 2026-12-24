@@ -2,6 +2,7 @@
 import Base from '../../layouts/Base.astro';
 import ArticleTimeline from '../../components/ArticleTimeline.astro';
 import Discussion from '../../components/Discussion.astro';
+import { normalizeChartSpec, renderChartFigure } from '../../lib/chart';
 import { getArticles, sectionLabel } from '../../lib/content';
 import { fmtDate } from '../../lib/dates';
 import { getCommon } from '../../lib/page';
@@ -52,6 +53,11 @@ const photo =
       {article.blocks.map((b) => {
         if (b.kind === 'quote') return <blockquote set:html={renderInline(b.text)} />;
         if (b.kind === 'heading') return <h2 set:html={renderInline(b.text)} />;
+        if (b.kind === 'chart') {
+          const spec = normalizeChartSpec(b.data);
+          if (!spec) return null;
+          return <Fragment set:html={renderChartFigure(spec)} />;
+        }
         if (b.kind === 'table') {
           const t = tableData(b.data);
           if (!t?.rows) return null;
@@ -87,6 +93,30 @@ const photo =
         )}
       </div>
     </div>
+    <script is:inline>
+      (function () {
+        var charts = document.querySelectorAll('.prose .chart');
+        if (!charts.length || !('IntersectionObserver' in window)) return;
+        if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        var list = Array.prototype.slice.call(charts);
+        list.forEach(function (fig) {
+          fig.classList.add('chart-motion');
+        });
+        var io = new IntersectionObserver(
+          function (entries) {
+            entries.forEach(function (entry) {
+              if (!entry.isIntersecting) return;
+              entry.target.classList.add('is-inview');
+              io.unobserve(entry.target);
+            });
+          },
+          { threshold: 0.22, rootMargin: '0px 0px -6% 0px' },
+        );
+        list.forEach(function (fig) {
+          io.observe(fig);
+        });
+      })();
+    </script>
     <Discussion articleId={article.id} user={user} />
     <h2>Související články</h2>
     <ArticleTimeline list={related} sections={common.sections} today={common.today} />

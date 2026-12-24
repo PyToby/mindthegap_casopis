@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { db } from '../db';
-import { articles, discussionLikes, discussionMessages, users } from '../db/schema';
+import { articles, discussionLikes, discussionMessages, images, users } from '../db/schema';
 import { fmtDate, toPragueIso } from './dates';
 
 export const DISCUSSION_MAX_LENGTH = 2000;
@@ -331,6 +332,7 @@ export async function getAdminDiscussion(limit = 100) {
 
 /** Messages written by a user and messages the user likes, for the account page. */
 export async function getUserDiscussionActivity(userId: string) {
+  const cover = alias(images, 'article_cover');
   const [messages, likes] = await Promise.all([
     db
       .select({
@@ -340,9 +342,12 @@ export async function getUserDiscussionActivity(userId: string) {
         parentId: discussionMessages.parentId,
         articleSlug: articles.slug,
         articleTitle: articles.title,
+        articleSection: articles.sectionKey,
+        articleCover: cover.url,
       })
       .from(discussionMessages)
       .innerJoin(articles, eq(articles.id, discussionMessages.articleId))
+      .leftJoin(cover, eq(cover.id, articles.coverId))
       .where(eq(discussionMessages.userId, userId))
       .orderBy(desc(discussionMessages.createdAt), desc(discussionMessages.id))
       .limit(50),
@@ -354,11 +359,14 @@ export async function getUserDiscussionActivity(userId: string) {
         author: users.username,
         articleSlug: articles.slug,
         articleTitle: articles.title,
+        articleSection: articles.sectionKey,
+        articleCover: cover.url,
       })
       .from(discussionLikes)
       .innerJoin(discussionMessages, eq(discussionMessages.id, discussionLikes.messageId))
       .innerJoin(users, eq(users.id, discussionMessages.userId))
       .innerJoin(articles, eq(articles.id, discussionMessages.articleId))
+      .leftJoin(cover, eq(cover.id, articles.coverId))
       .where(eq(discussionLikes.userId, userId))
       .orderBy(desc(discussionLikes.createdAt))
       .limit(50),

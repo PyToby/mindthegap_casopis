@@ -14,6 +14,7 @@ import {
   users,
 } from '../db/schema';
 import { asAdminRole, type AdminRole } from './admins';
+import { chartSpecFromCells } from './chart';
 import { findIssueByNumber } from './content';
 import { SECTIONS } from './staticContent';
 import { monday, pragueLocalToDate } from './dates';
@@ -62,6 +63,22 @@ function parseBody(text: string): ParsedBlock[] {
     if (!s) continue;
     if (/^tabulka:/i.test(s)) {
       caption = s.slice(8).trim();
+      continue;
+    }
+    const chartHeader = /^graf:\s*([^|]*)(?:\|\s*(.*))?$/i.exec(s);
+    if (chartHeader) {
+      const cells: string[][] = [];
+      while (i + 1 < lines.length && lines[i + 1].trim().startsWith('|')) {
+        i++;
+        cells.push(splitRow(lines[i].trim()));
+      }
+      const spec = chartSpecFromCells(chartHeader[1] ?? '', (chartHeader[2] ?? '').trim(), cells);
+      if (spec) {
+        const data: Record<string, unknown> = { type: spec.type, labels: spec.labels, values: spec.values };
+        if (spec.donut) data.donut = true;
+        if (spec.caption) data.caption = spec.caption;
+        blocks.push({ kind: 'chart', text: spec.labels.join(' '), data });
+      }
       continue;
     }
     if (s.startsWith('|')) {

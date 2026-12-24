@@ -3,6 +3,7 @@ import Base from '../layouts/Base.astro';
 import Icon from './Icon.astro';
 import { getAdminData, getImageById } from '../lib/content';
 import { getDraftsForStaff, type DraftPayload } from '../lib/adminSave';
+import { chartToLines, normalizeChartSpec } from '../lib/chart';
 import { asAdminRole, listAdminGrants, roleLabel } from '../lib/admins';
 import { getAdminDiscussion } from '../lib/discussion';
 import { fmtDate } from '../lib/dates';
@@ -136,10 +137,14 @@ if (draftMode) {
         date: a.date,
         lead: a.lead,
         body: a.blocks
-          .filter((b) => b.kind === 'paragraph' || b.kind === 'heading' || b.kind === 'quote' || b.kind === 'table')
+          .filter((b) => b.kind === 'paragraph' || b.kind === 'heading' || b.kind === 'quote' || b.kind === 'table' || b.kind === 'chart')
           .map((b) => {
             if (b.kind === 'heading') return `## ${b.text}`;
             if (b.kind === 'quote') return `!${b.text}`;
+            if (b.kind === 'chart') {
+              const spec = normalizeChartSpec(b.data);
+              return spec ? chartToLines(spec).join('\n') : '';
+            }
             if (b.kind === 'table') {
               const t = (b.data ?? null) as { caption?: string; header?: boolean; rows?: string[][] } | null;
               const rows = t?.rows ?? [];
@@ -153,6 +158,7 @@ if (draftMode) {
             }
             return b.text;
           })
+          .filter(Boolean)
           .join('\n'),
         sourceNote: a.sourceNote ?? '',
         coverDesc: a.coverDesc,
@@ -499,10 +505,11 @@ const submitLabel = draftMode
                         </button>
                       </div>
                       <textarea id="article-body" name="body" class="doc-source" spellcheck="false">{articleEdit?.body ?? ''}</textarea>
-                      <p class="editor-field-hint">Otevři celý editor a piš jako v dokumentu. Tlačítka upraví zvýrazněný text, tabulka se vkládá i upravuje vizuálně.</p>
+                      <p class="editor-field-hint">Otevři celý editor a piš jako v dokumentu. Tlačítka upraví zvýrazněný text, tabulka a graf se vkládají i upravují vizuálně.</p>
                       <details class="fmt-help">
                         <summary>Zápis formátování ručně</summary>
                         <p>Každý odstavec na vlastní řádek, ## mezititulek, ! důležitá věta, **tučně**, *kurzíva*, __podtržení__, [text](adresa). Tabulka: řádky | buňka | buňka | a popisek na samostatném řádku Tabulka: Název.</p>
+                        <p>Graf: řádek Graf: sloupce | Název grafu a pod ním řádky | Popisek | Hodnota |. Typy: sloupce, pruhy, cara, kolac, donut.</p>
                         <p>Klávesy: Ctrl+B tučně, Ctrl+I kurzíva, Ctrl+U podtržení, Ctrl+K odkaz, Ctrl+\ zruší formátování. Na macOS použij Command místo Ctrl. Enter začne nový odstavec stylem Text bez formátování. Tlačítko B, I nebo U bez zvýraznění přepne další psaní. Ctrl+Z vrátí zpět, Ctrl+Shift+Z nebo Ctrl+Y vrátí vpřed.</p>
                       </details>
                     </div>
@@ -722,7 +729,7 @@ const submitLabel = draftMode
                     <button type="button" class="doc-tool doc-glyph" data-cmd="underline" aria-pressed="false" aria-label="Podtržení" title="Podtržení (Ctrl+U)"><span class="g-u">U</span></button>
                   </div>
                   <span class="doc-sep" aria-hidden="true"></span>
-                  <div class="doc-group" role="group" aria-label="Odkaz, formát a tabulka">
+                  <div class="doc-group" role="group" aria-label="Odkaz, formát, tabulka a graf">
                     <div class="doc-pop-wrap">
                       <button type="button" class="doc-tool" data-doc-link aria-haspopup="dialog" aria-expanded="false" aria-label="Odkaz" title="Vložit odkaz"><Icon name="link" /><span>Odkaz</span></button>
                       <div class="doc-pop link-pop" role="dialog" aria-label="Odkaz" hidden data-linkpop>
@@ -745,6 +752,46 @@ const submitLabel = draftMode
                         <p class="doc-pop-hint">Klikni na políčko. Popisek upravíš přímo nad tabulkou, řádky a sloupce v liště tabulky.</p>
                       </div>
                     </div>
+                    <div class="doc-pop-wrap">
+                      <button type="button" class="doc-tool" data-doc-chart aria-haspopup="dialog" aria-expanded="false" aria-label="Vložit graf" title="Vložit graf"><Icon name="graph" /><span>Graf</span><Icon name="chev" /></button>
+                      <div class="doc-pop chart-pop" role="dialog" aria-label="Graf" hidden data-chartpop>
+                        <p class="doc-pop-label" data-chart-pop-label>Vložit graf</p>
+                        <div class="chart-types" role="group" aria-label="Typ grafu" data-chart-types>
+                          <button type="button" class="chart-type" data-chart-type="column" aria-pressed="true" aria-label="Sloupcový graf">
+                            <svg viewBox="0 0 28 22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19V11M11 19V4M18 19V8M25 19V14"/><path d="M1 19h26" stroke-width="1.5" opacity=".4"/></svg>
+                            <span>Sloupcový</span>
+                          </button>
+                          <button type="button" class="chart-type" data-chart-type="bar" aria-pressed="false" aria-label="Vodorovný graf">
+                            <svg viewBox="0 0 28 22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 4h20M3 10h13M3 16h17"/></svg>
+                            <span>Vodorovný</span>
+                          </button>
+                          <button type="button" class="chart-type" data-chart-type="line" aria-pressed="false" aria-label="Čárový graf">
+                            <svg viewBox="0 0 28 22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17 10 9l5 5 9-10" stroke-linecap="round" stroke-linejoin="round"/><circle cx="3" cy="17" r="1.6" fill="currentColor" stroke="none"/><circle cx="24" cy="4" r="1.6" fill="currentColor" stroke="none"/></svg>
+                            <span>Čárový</span>
+                          </button>
+                          <button type="button" class="chart-type" data-chart-type="pie" aria-pressed="false" aria-label="Koláčový nebo prstencový graf">
+                            <svg viewBox="0 0 28 22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="14" cy="11" r="8"/><path d="M14 11V3a8 8 0 0 1 7 4Z" fill="currentColor" stroke="none"/></svg>
+                            <span>Koláč</span>
+                          </button>
+                        </div>
+                        <label class="doc-pop-label" for="doc-chart-caption">Popisek grafu (nepovinný)</label>
+                        <input id="doc-chart-caption" class="doc-pop-input" type="text" maxlength="120" placeholder="Např. Vývoj prodeje 2026" autocomplete="off" data-chart-caption />
+                        <label class="doc-pop-label" for="doc-chart-data">Data · řádek = popisek | hodnota</label>
+                        <textarea id="doc-chart-data" class="doc-pop-input chart-data-input" rows="5" spellcheck="false" placeholder="Leden | 12&#10;Únor | 18" data-chart-data></textarea>
+                        <div class="chart-import-row">
+                          <button type="button" class="doc-chip chart-import-btn" data-chart-import><Icon name="plus" /> Importovat soubor</button>
+                          <span class="chart-import-hint">CSV · TSV · JSON · XLSX</span>
+                          <input type="file" class="chart-file-input" accept=".csv,.tsv,.txt,.json,.xlsx,.xls" tabindex="-1" aria-hidden="true" data-chart-file />
+                        </div>
+                        <label class="chart-donut-toggle" data-chart-donut-wrap hidden><input type="checkbox" data-chart-donut /> Prstenec (dutý střed)</label>
+                        <p class="doc-pop-msg" data-chart-msg hidden></p>
+                        <div class="doc-pop-actions">
+                          <button type="button" class="btn blue doc-pop-btn" data-chart-apply>Vložit graf</button>
+                          <button type="button" class="btn doc-pop-btn" data-chart-cancel>Zrušit</button>
+                        </div>
+                        <p class="doc-pop-hint">Hodnota může být i záporná (kromě koláče). Ze souboru vezme první dva sloupce: popisek a hodnotu. Hotový graf upravíš kliknutím na něj.</p>
+                      </div>
+                    </div>
                   </div>
                 </div>
                 <div class="doc-tablebar" data-tablebar hidden>
@@ -756,6 +803,12 @@ const submitLabel = draftMode
                   <button type="button" class="doc-chip" data-tbl="row-"><Icon name="minus" /> Řádek</button>
                   <button type="button" class="doc-chip" data-tbl="col-"><Icon name="minus" /> Sloupec</button>
                   <button type="button" class="doc-chip doc-chip-danger" data-tbl="del"><Icon name="trash" /> Smazat tabulku</button>
+                </div>
+                <div class="doc-tablebar doc-chartbar" data-chartbar hidden>
+                  <span class="doc-tb-label">Graf</span>
+                  <span class="doc-tb-size" data-chartbar-label>Sloupcový graf</span>
+                  <button type="button" class="doc-chip" data-chart-edit><Icon name="graph" /> Upravit graf</button>
+                  <button type="button" class="doc-chip doc-chip-danger" data-chart-del><Icon name="trash" /> Smazat graf</button>
                 </div>
               </div>
               <div class="doc-scroll">
