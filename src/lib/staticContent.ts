@@ -31,7 +31,7 @@ export const SECTIONS = [
   {
     key: 'vyzkum',
     name: 'MĚSÍČNÍ VÝZKUM',
-    description: 'Otázky, dotazníky a metodika vlastních šetření MIND THE GAP.',
+    description: 'Otázky, dotazníky a metodika vlastních šetření READ THE GAP.',
     isSpecial: true,
   },
   {
@@ -51,7 +51,7 @@ export const SECTIONS = [
 export const STATIC_PAGES: Record<string, { title: string; body: string }> = {
   'o-nas': {
     title: 'O nás',
-    body: 'Proč může firma růst a přitom jí docházejí peníze? Kdo vydělává na každé odpovědi chatbota? MIND THE GAP je nezávislý český týdeník pro čtenáře, kteří chtějí rozumět ekonomice i bez slovníku v druhém okně.\n\nBeta 0.1 obsahuje ukázkové texty. Zdroje najdeš pod jednotlivými články. Vlastní výzkumy představujeme ve fázi návrhu.',
+    body: 'Proč může firma růst a přitom jí docházejí peníze? Kdo vydělává na každé odpovědi chatbota? READ THE GAP je nezávislý český týdeník pro čtenáře, kteří chtějí rozumět ekonomice i bez slovníku v druhém okně.\n\nBeta 0.1 obsahuje ukázkové texty. Zdroje najdeš pod jednotlivými články. Vlastní výzkumy představujeme ve fázi návrhu.',
   },
   kontakt: {
     title: 'Kontakt',
@@ -63,7 +63,7 @@ export const STATIC_PAGES: Record<string, { title: string; body: string }> = {
   },
   soukromi: {
     title: 'Ochrana osobních údajů',
-    body: 'Profil MTG ukládá e-mail, uživatelské jméno, kontrolní hodnotu hesla a nastavení odběru. Údaje slouží k provozu profilu, hlasování a evidenci zájmu o newsletter. Nepoužívej skutečné přístupové údaje v testovacím provozu.\n\nU ankety se zveřejňují jen souhrny. Účet i odběr lze zrušit v profilu. Odevzdané hlasy po smazání profilu zůstávají v součtech. Samostatnou registraci k odběru můžeš zrušit přes profil se stejnou adresou.\n\nFotografie a písma se mohou načítat z externích serverů, které při tom mohou obdržet IP adresu. Beta neobsahuje reklamní analytiku.',
+    body: 'Profil RTG ukládá e-mail, uživatelské jméno, kontrolní hodnotu hesla a nastavení odběru. Údaje slouží k provozu profilu, hlasování a evidenci zájmu o newsletter. Nepoužívej skutečné přístupové údaje v testovacím provozu.\n\nU ankety se zveřejňují jen souhrny. Účet i odběr lze zrušit v profilu. Odevzdané hlasy po smazání profilu zůstávají v součtech. Samostatnou registraci k odběru můžeš zrušit přes profil se stejnou adresou.\n\nFotografie a písma se mohou načítat z externích serverů, které při tom mohou obdržet IP adresu. Beta neobsahuje reklamní analytiku.',
   },
 };
 

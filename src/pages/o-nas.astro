@@ -1,4 +1,140 @@
 ---
-import StaticPage from '../components/StaticPage.astro';
+import Base from '../layouts/Base.astro';
+import Icon from '../components/Icon.astro';
+import { getCommon } from '../lib/page';
+import { STATIC_PAGES } from '../lib/staticContent';
+
+const common = await getCommon();
+const user = Astro.locals.user;
+const page = STATIC_PAGES['o-nas'];
+const paragraphs = (page?.body ?? '').split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+
+/** Zakladatelé READ THE GAP (ukázková data – jména i projekty jsou smyšlené). */
+type FounderProject = { name: string; href: string; note: string };
+type Founder = {
+  name: string;
+  role: string;
+  photo: string;
+  short: string;
+  bio: string[];
+  projects: FounderProject[];
+};
+
+const FOUNDERS: Founder[] = [
+  {
+    name: 'Ondřej Novák',
+    role: 'Šéfredaktor · ekonomika a firmy',
+    // Fotografie: vlož sem cestu k obrázku, např. '/uploads/ondrej-novak.webp'.
+    photo: '',
+    short: 'Píše o českých firmách, trzích a penězích, které za nimi stojí. Deset let strávil v byznysové redakci.',
+    bio: [
+      'Ondřej dřív psal o velkých českých firmách a jejich vlastnících. Vadilo mu, že čtenář často dostane jen výsledek hospodaření bez toho, aby pochopil, jak k němu firma přišla. READ THE GAP založil, aby každý text vysvětlil souvislosti a přiznal, co neví.',
+      'V redakci vede rozhovory a hlídá, aby články měly zdroje a čísla seděla. Učí také studenty, jak se ptát na peníze.',
+    ],
+    projects: [
+      { name: 'Kurz peněz', href: 'https://example.com/kurz-penez', note: 'Šest lekcí osobních financí pro střední školy. Kurz vede s učiteli ekonomie.' },
+      { name: 'Denní signál', href: 'https://example.com/denni-signal', note: 'Ranní přehled tří zpráv, které pohnou trhem. Vychází ve všední dny.' },
+      { name: 'Fér finance', href: 'https://example.com/fer-finance', note: 'Podcast o tom, jak se počítá cena peněz. Zatím deset dílů.' },
+    ],
+  },
+  {
+    name: 'Tereza Dvořáková',
+    role: 'Vedoucí dat a vizualizací',
+    // Fotografie: vlož sem cestu k obrázku, např. '/uploads/tereza-dvorakova.webp'.
+    photo: '',
+    short: 'Mění čísla v grafy, které dávají smysl. Hlídá data, ankety a metodiku výzkumů.',
+    bio: [
+      'Tereza pracovala jako datová analytička v e-commerce. V READ THE GAP staví grafy a tabulky tak, aby čtenář viděl hlavní číslo i to, co za ním chybí.',
+      'Navrhuje měsíční výzkumy a píše jejich metodiku. Když data nevědí odpověď, řekne to jako první.',
+    ],
+    projects: [
+      { name: 'Tabulka týdne', href: 'https://example.com/tabulka-tydne', note: 'Jeden dataset, jedna otázka a krátké vysvětlení. Archiv na webu.' },
+      { name: 'Mapy cen', href: 'https://example.com/mapy-cen', note: 'Srovnání cen bydlení podle okresů. Spolupráce s lokálními novináři.' },
+      { name: 'Datařina', href: 'https://example.com/datarina', note: 'Kurzy datové gramotnosti pro redakce a studenty.' },
+    ],
+  },
+  {
+    name: 'Jakub Svoboda',
+    role: 'Technologický editor · AI a startupy',
+    // Fotografie: vlož sem cestu k obrázku, např. '/uploads/jakub-svoboda.webp'.
+    photo: '',
+    short: 'Sleduje, co umělá inteligence mění v práci a podnikání. Píše o technologiích bez hype.',
+    bio: [
+      'Jakub prošel dvěma startupy, kde měl na starosti produkt. Dnes vysvětluje, jak technologické firmy vydělávají a kde končí sliby.',
+      'V redakci má na starosti rubriku AI & TECH a ověřuje, co modely skutečně umí.',
+    ],
+    projects: [
+      { name: 'Stavíme', href: 'https://example.com/stavime', note: 'Podcast s českými zakladateli o prvním roce firmy.' },
+      { name: 'Kód a kapitál', href: 'https://example.com/kod-a-kapital', note: 'Newsletter o investicích do technologických firem.' },
+      { name: 'Dílna AI', href: 'https://example.com/dilna-ai', note: 'Praktické workshopy pro malé firmy. Bez slidů, jen zadání.' },
+    ],
+  },
+  {
+    name: 'Eliška Horáková',
+    role: 'Obchodní ředitelka · komunita a partnerství',
+    // Fotografie: vlož sem cestu k obrázku, např. '/uploads/eliska-horakova.webp'.
+    photo: '',
+    short: 'Hledá partnerství, která nepokřiví obsah. Stará se o čtenářský klub a členskou podporu.',
+    bio: [
+      'Eliška roky prodávala reklamu v médiích a věděla, že inzerent nesmí mluvit do tématu. V READ THE GAP staví příjmy z členské podpory, newsletteru a vzdělávacích projektů.',
+      'Vede Klub RTG a mluví s čtenáři o tom, co jim v novinách chybí.',
+    ],
+    projects: [
+      { name: 'Klub RTG', href: 'https://example.com/klub-rtg', note: 'Setkání čtenářů s autory. Jednou měsíčně v Praze a online.' },
+      { name: 'Škola médií', href: 'https://example.com/skola-medii', note: 'Workshopy o médiích a dezinformacích pro střední školy.' },
+      { name: 'Ženy v byznysu', href: 'https://example.com/zeny-v-byznysu', note: 'Síť mentorek pro zakladatelky. Podporuje začínající projekty.' },
+    ],
+  },
+];
 ---
-<StaticPage slug="o-nas" />
+<Base title={page?.title ?? ''} common={common} user={user}>
+  <div class="narrow about">
+    <h1>{page?.title ?? 'O nás'}</h1>
+    <div class="prose">
+      {paragraphs.map((p) => <p>{p}</p>)}
+    </div>
+
+    <section class="founders" aria-labelledby="founders-title">
+      <div class="founders-head">
+        <h2 id="founders-title">Zakladatelé</h2>
+        <p>Čtyři lidé, kteří READ THE GAP založili a každý týden ho skládají dohromady.</p>
+      </div>
+      <div class="founders-grid">
+        {FOUNDERS.map((f) => (
+          <details class="founder">
+            <summary class="founder-sum">
+              <div class="founder-photo">
+                {f.photo && <img src={f.photo} alt={f.name} width="360" height="450" loading="lazy" decoding="async" />}
+              </div>
+              <div class="founder-brief">
+                <span class="founder-role">{f.role}</span>
+                <h3>{f.name}</h3>
+                <p>{f.short}</p>
+                <span class="founder-toggle" aria-hidden="true">
+                  <span class="founder-more-label">Více</span>
+                  <span class="founder-less-label">Méně</span>
+                  <Icon name="chev" class="chev" />
+                </span>
+              </div>
+            </summary>
+            <div class="founder-more">
+              {f.bio.map((p) => <p>{p}</p>)}
+              <h4>Další projekty</h4>
+              <ul class="founder-projects">
+                {f.projects.map((p) => (
+                  <li>
+                    <a href={p.href} target="_blank" rel="noopener noreferrer">
+                      {p.name}
+                      <Icon name="up" />
+                    </a>
+                    <p>{p.note}</p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </details>
+        ))}
+      </div>
+    </section>
+  </div>
+</Base>

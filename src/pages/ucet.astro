@@ -95,7 +95,6 @@ const lastLike = activity.likes[0];
         <div class="staff-main profile-main">
           <details class="profile-section" id="profil" data-profile-section open>
             <summary class="profile-section-summary">
-              <span class="compose-num">01</span>
               <span class="profile-section-title">
                 <strong>Profil a nastavení</strong>
                 <small>Jméno, e-mail a odběr novinek</small>
@@ -139,7 +138,6 @@ const lastLike = activity.likes[0];
 
           <details class="profile-section" id="ankety" data-profile-section>
             <summary class="profile-section-summary">
-              <span class="compose-num">02</span>
               <span class="profile-section-title">
                 <strong>Moje ankety</strong>
                 <small>{votes.length ? `Poslední hlas ${fmtDate(votes[0].week)}` : 'Zatím bez hlasu'}</small>
@@ -207,7 +205,6 @@ const lastLike = activity.likes[0];
 
           <details class="profile-section" id="diskuse" data-profile-section>
             <summary class="profile-section-summary">
-              <span class="compose-num">03</span>
               <span class="profile-section-title">
                 <strong>Moje diskuse</strong>
                 <small>
@@ -271,7 +268,6 @@ const lastLike = activity.likes[0];
 
           <details class="profile-section" id="libi" data-profile-section>
             <summary class="profile-section-summary">
-              <span class="compose-num">04</span>
               <span class="profile-section-title">
                 <strong>Zprávy, které se mi líbí</strong>
                 <small>{lastLike ? `Naposledy ${lastLike.timeLabel}` : 'Zatím bez oblíbených'}</small>
@@ -330,7 +326,6 @@ const lastLike = activity.likes[0];
 
           <details class="profile-section profile-danger" id="smazat" data-profile-section>
             <summary class="profile-section-summary">
-              <span class="compose-num">05</span>
               <span class="profile-section-title">
                 <strong>Smazat účet</strong>
                 <small>Nevratná akce</small>
@@ -339,14 +334,17 @@ const lastLike = activity.likes[0];
             </summary>
             <div class="profile-section-body">
               <p class="profile-danger-note">
-                Smazáním účtu MTG se zruší odběr newsletteru a účet se nenávratně odstraní.
+                Smazáním účtu RTG se zruší odběr newsletteru a účet se nenávratně odstraní.
               </p>
               <form
                 method="post"
                 action="/api/auth/delete"
-                onsubmit="return confirm('Opravdu smazat profil MTG a zrušit odběr? Tuto akci nelze vrátit.')"
+                data-confirm="danger"
+                data-confirm-title="Opravdu smazat účet RTG?"
+                data-confirm-text="Zruší se odběr newsletteru a účet se nenávratně odstraní. Tuto akci nelze vrátit."
+                data-confirm-label="Smazat účet"
               >
-                <button class="btn profile-danger-btn" type="submit"><Icon name="trash" /> Smazat účet MTG</button>
+                <button class="btn profile-danger-btn" type="submit"><Icon name="trash" /> Smazat účet RTG</button>
               </form>
             </div>
           </details>
@@ -354,7 +352,83 @@ const lastLike = activity.likes[0];
       </div>
     </div>
 
+    <div class="confirm" data-confirm-modal>
+      <div class="confirm-box" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+        <div class="confirm-copy">
+          <span class="confirm-label" data-confirm-label>Potvrzení</span>
+          <h2 class="confirm-title" id="confirm-title" data-confirm-title></h2>
+          <p class="confirm-text" id="confirm-text" data-confirm-text></p>
+        </div>
+        <div class="confirm-actions">
+          <button type="button" class="btn" data-confirm-cancel>Zrušit</button>
+          <button type="button" class="btn danger" data-confirm-ok>Smazat účet</button>
+        </div>
+      </div>
+    </div>
+
     <script is:inline>
+      (function () {
+        var modal = document.querySelector('[data-confirm-modal]');
+        if (!modal) return;
+        var box = modal.querySelector('.confirm-box');
+        var labelEl = modal.querySelector('[data-confirm-label]');
+        var titleEl = modal.querySelector('[data-confirm-title]');
+        var textEl = modal.querySelector('[data-confirm-text]');
+        var okBtn = modal.querySelector('[data-confirm-ok]');
+        var cancelBtn = modal.querySelector('[data-confirm-cancel]');
+        var pendingForm = null;
+        var lastFocus = null;
+        function isOpen() {
+          return modal.classList.contains('is-open');
+        }
+        function close(restore) {
+          modal.classList.remove('is-open');
+          document.documentElement.classList.remove('crop-lock');
+          pendingForm = null;
+          if (restore && lastFocus && lastFocus.focus) lastFocus.focus();
+        }
+        document.addEventListener('submit', function (e) {
+          var form = e.target;
+          if (!form || !form.dataset || !form.dataset.confirm) return;
+          e.preventDefault();
+          pendingForm = form;
+          lastFocus = document.activeElement;
+          box.dataset.kind = form.dataset.confirm === 'danger' ? 'danger' : 'publish';
+          if (labelEl) labelEl.textContent = 'Smazání';
+          if (titleEl) titleEl.textContent = form.dataset.confirmTitle || 'Potvrdit akci?';
+          if (textEl) textEl.textContent = form.dataset.confirmText || '';
+          okBtn.textContent = form.dataset.confirmLabel || 'Potvrdit';
+          modal.classList.add('is-open');
+          document.documentElement.classList.add('crop-lock');
+          cancelBtn.focus();
+        });
+        okBtn.addEventListener('click', function () {
+          var form = pendingForm;
+          if (!form) return;
+          close(false);
+          form.submit();
+        });
+        cancelBtn.addEventListener('click', function () {
+          close(true);
+        });
+        modal.addEventListener('click', function (e) {
+          if (e.target === modal) close(true);
+        });
+        document.addEventListener('keydown', function (e) {
+          if (!isOpen()) return;
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            close(true);
+            return;
+          }
+          if (e.key === 'Tab') {
+            var items = [cancelBtn, okBtn];
+            var i = items.indexOf(document.activeElement);
+            e.preventDefault();
+            items[(i + (e.shiftKey ? items.length - 1 : 1)) % items.length].focus();
+          }
+        });
+      })();
       (function () {
         var nav = document.querySelector('.profile-nav');
         if (!nav) return;

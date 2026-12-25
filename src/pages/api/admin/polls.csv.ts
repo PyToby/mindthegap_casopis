@@ -19,7 +19,7 @@ export const GET: APIRoute = async ({ locals }) => {
   return new Response('\uFEFF' + lines.join('\r\n'), {
     headers: {
       'Content-Type': 'text/csv; charset=utf-8',
-      'Content-Disposition': 'attachment; filename="MTG-ankety.csv"',
+      'Content-Disposition': 'attachment; filename="RTG-ankety.csv"',
     },
   });
 };

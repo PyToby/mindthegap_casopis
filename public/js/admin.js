@@ -1433,8 +1433,7 @@
   }
   function openChartPopInsert() {
     if (!chartPop) return;
-    const range = ensureRange();
-    savedChartRange = range ? range.cloneRange() : null;
+    savedChartRange = savedInsertRange();
     chartEditing = null;
     chartOriginalSpec = null;
     chartTypeState = 'column';
@@ -1447,7 +1446,7 @@
     syncChartTypeUI();
     placePop(chartPop, chartBtn);
     chartBtn?.setAttribute('aria-expanded', 'true');
-    chartCaptionInput?.focus();
+    if (!matchMedia('(pointer: coarse)').matches) chartCaptionInput?.focus();
   }
   function openChartPopEdit(fig) {
     if (!chartPop) return;
@@ -1673,6 +1672,15 @@
     sheet.focus();
     placeCaretAtEnd();
     return currentRange();
+  }
+  function savedInsertRange() {
+    const cur = currentRange();
+    if (cur) {
+      lastRange = cur.cloneRange();
+      return cur.cloneRange();
+    }
+    if (lastRange && sheet.contains(lastRange.startContainer)) return lastRange.cloneRange();
+    return null;
   }
   function focusCell(cell) {
     if (!cell || !sheet.contains(cell)) return;
@@ -2492,21 +2500,43 @@
   }
 
   /* ---- popovers ---- */
+  let popShown = null;
+  let popAnchor = null;
   function placePop(pop, anchorEl) {
     if (!pop) return;
     pop.hidden = false;
+    popShown = pop;
+    popAnchor = anchorEl;
     const r = anchorEl.getBoundingClientRect();
     const w = pop.offsetWidth;
     const h = pop.offsetHeight;
     const pad = 12;
-    let left = Math.min(Math.max(pad, r.left), window.innerWidth - w - pad);
+    const vv = window.visualViewport;
+    const vw = vv ? Math.min(window.innerWidth, vv.width) : window.innerWidth;
+    const vh = vv ? Math.min(window.innerHeight, vv.height) : window.innerHeight;
+    let left = Math.min(Math.max(pad, r.left), vw - w - pad);
     let top = r.bottom + 8;
-    if (top + h > window.innerHeight - pad) top = Math.max(pad, r.top - h - 8);
+    if (top + h > vh - pad) top = Math.max(pad, r.top - h - 8);
     pop.style.left = Math.max(pad, left) + 'px';
     pop.style.top = top + 'px';
   }
   const popIsOpen = () =>
     !!(linkPop && !linkPop.hidden) || !!(tblPop && !tblPop.hidden) || !!(chartPop && !chartPop.hidden);
+  function repositionPops() {
+    if (!popIsOpen() || !popShown || !popAnchor) return;
+    if (!popAnchor.isConnected) {
+      closePops();
+      return;
+    }
+    const r = popAnchor.getBoundingClientRect();
+    const vv = window.visualViewport;
+    const vh = vv ? Math.min(window.innerHeight, vv.height) : window.innerHeight;
+    if (r.bottom < 0 || r.top > vh) {
+      closePops();
+      return;
+    }
+    placePop(popShown, popAnchor);
+  }
   function closePops() {
     if (linkPop) linkPop.hidden = true;
     if (tblPop) tblPop.hidden = true;
@@ -2524,6 +2554,8 @@
     linkBtn?.setAttribute('aria-expanded', 'false');
     tblBtn?.setAttribute('aria-expanded', 'false');
     chartBtn?.setAttribute('aria-expanded', 'false');
+    popShown = null;
+    popAnchor = null;
   }
 
   /* ---- links ---- */
@@ -2637,8 +2669,7 @@
   }
   paintGrid(3, 3);
   function openTblPop() {
-    const range = ensureRange();
-    savedTableRange = range ? range.cloneRange() : null;
+    savedTableRange = savedInsertRange();
     paintGrid(grid.r || 3, grid.c || 3);
     placePop(tblPop, tblBtn);
     tblBtn?.setAttribute('aria-expanded', 'true');
@@ -3281,12 +3312,10 @@
     true,
   );
 
-  window.addEventListener('resize', () => {
-    if (!root.hidden && popIsOpen()) closePops();
-  });
-  docScroll?.addEventListener('scroll', () => {
-    if (popIsOpen()) closePops();
-  }, { passive: true });
+  window.addEventListener('resize', repositionPops);
+  window.visualViewport?.addEventListener('resize', repositionPops);
+  window.visualViewport?.addEventListener('scroll', repositionPops);
+  docScroll?.addEventListener('scroll', repositionPops, { passive: true });
 
   window.addEventListener('popstate', () => {
     if (history.state && history.state.mtgEditor) {

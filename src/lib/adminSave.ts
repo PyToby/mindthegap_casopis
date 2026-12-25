@@ -498,6 +498,14 @@ export async function rejectDraft(id: number, user: StaffRef): Promise<void> {
   await db.delete(adminDrafts).where(eq(adminDrafts.id, id));
 }
 
+export async function deleteArticle(slug: string, user: StaffRef): Promise<void> {
+  if (user.adminRole !== 'admin') throw new Error('Mazat články může jen hlavní admin.');
+  if (!slug) throw new Error('Článek neexistuje.');
+  const existing = (await db.select().from(articles).where(eq(articles.slug, slug)).limit(1))[0];
+  if (!existing) throw new Error('Článek neexistuje.');
+  await db.delete(articles).where(eq(articles.id, existing.id));
+}
+
 /** Save from the Redakce forms. Returns where the user should continue. */
 export async function submitAdmin(
   type: string,

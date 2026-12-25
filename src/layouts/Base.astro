@@ -31,9 +31,9 @@ const loginText = user ? 'Můj účet' : 'Přihlásit se';
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="MIND THE GAP — nezávislý český týdeník o ekonomice, firmách a technologiích." />
+    <meta name="description" content="READ THE GAP — nezávislý český týdeník o ekonomice, firmách a technologiích." />
     <link rel="icon" href={markUrl} />
-    <title>{title ? `${title} | ` : ''}MIND THE GAP</title>
+    <title>{title ? `${title} | ` : ''}READ THE GAP</title>
     <script is:inline>
       try {
         var t = localStorage.getItem('mtg-theme');
@@ -55,9 +55,9 @@ const loginText = user ? 'Můj účet' : 'Přihlásit se';
         </div>
       </div>
       <div class="mast wrap">
-        <a class="brand" href="/" aria-label="Mind the Gap, domů">
+        <a class="brand" href="/" aria-label="Read the Gap, domů">
           <img class="mtg-symbol" src={markUrl} width="62" height="52" alt="" />
-          <span>MIND THE <i class="gap" aria-hidden="true">___</i> GAP</span>
+          <span>READ THE <i class="gap" aria-hidden="true">___</i> GAP</span>
         </a>
         <div class="tools">
           <button type="button" class="theme" data-do="theme" data-theme-toggle aria-label="Přepnout tmavý režim" aria-pressed="false" title="Přepnout tmavý režim"><Icon name="sun" /><Icon name="moon" /></button>
@@ -88,7 +88,7 @@ const loginText = user ? 'Můj účet' : 'Přihlásit se';
     <main class="wrap" id="obsah" tabindex="-1"><slot /></main>
     <footer>
       <div class="wrap">
-        <div class="nl" id="odber">
+        <div class:list={["nl", subscribed && "is-sub"]} id="odber">
           <div>
             <h2>Každé pondělí.<br /><b>Všechno podstatné.</b></h2>
             <p>To nejdůležitější ze světa byznysu, ekonomiky a technologií.</p>
@@ -103,7 +103,7 @@ const loginText = user ? 'Můj účet' : 'Přihlásit se';
                 <button class="btn blue" type="submit">Odebírat →</button>
               </form>
             )}
-            <small>Beta ukládá zájem o odběr. E-maily zatím nerozesíláme.</small>
+            <small class="nl-beta">Beta ukládá zájem o odběr. E-maily zatím nerozesíláme.</small>
             <div class="squares">
               {Array.from({ length: 52 }).map((_, i) =>
                 i < grid.length ? (
@@ -116,9 +116,9 @@ const loginText = user ? 'Můj účet' : 'Přihlásit se';
           </div>
         </div>
         <div class="foot">
-          <a class="brand" href="/" aria-label="Mind the Gap, domů">
+          <a class="brand" href="/" aria-label="Read the Gap, domů">
                       <img class="mtg-symbol" src={markUrl} width="62" height="52" alt="" />
-          <span>MIND THE <i class="gap" aria-hidden="true">___</i> <b>GAP</b></span>
+          <span>READ THE <i class="gap" aria-hidden="true">___</i> <b>GAP</b></span>
           </a>
           <div>
             <a href="/o-nas">O nás</a>
@@ -129,7 +129,7 @@ const loginText = user ? 'Můj účet' : 'Přihlásit se';
           </div>
         </div>
         <div class="end">
-          <span>MTG</span>
+          <span>RTG</span>
           <span><a href="https://instagram.com/">Instagram</a></span>
         </div>
       </div>

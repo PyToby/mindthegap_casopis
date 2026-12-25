@@ -46,6 +46,22 @@ const adminData = isSuper && tab === 'admins' ? await listAdminGrants() : null;
 const discussionData = isStaff && tab === 'discussion' ? await getAdminDiscussion() : null;
 const editParam = Astro.url.searchParams.get('edit') ?? '';
 const nowIso = common.now;
+const pendingDrafts = drafts.filter((d) => d.status === 'pending');
+const allArticles = data?.articles ?? [];
+const ARTICLE_PAGE_SIZE = 10;
+const articlePageCount = Math.max(1, Math.ceil(allArticles.length / ARTICLE_PAGE_SIZE));
+const pageParam = Number(Astro.url.searchParams.get('strana') ?? '1');
+const articlePage =
+  Number.isInteger(pageParam) && pageParam > 0 ? Math.min(pageParam, articlePageCount) : 1;
+const pagedArticles = allArticles.slice(
+  (articlePage - 1) * ARTICLE_PAGE_SIZE,
+  articlePage * ARTICLE_PAGE_SIZE,
+);
+const articleStatus = (a: (typeof allArticles)[number]) => {
+  if (a.draft) return { label: 'Koncept', cls: 'rejected' as const };
+  if (a.date > nowIso) return { label: 'Naplánováno', cls: 'pending' as const };
+  return { label: 'Schváleno', cls: 'published' as const };
+};
 
 type ArticleEdit = {
   slug: string;
@@ -238,7 +254,7 @@ const submitLabel = draftMode
                 </div>
                 <div class="admin-count">
                   <span>Celkem</span>
-                  <strong>{drafts.length}</strong>
+                  <strong>{pendingDrafts.length + allArticles.length}</strong>
                 </div>
               </header>
               <p class="admin-desc">
@@ -246,65 +262,133 @@ const submitLabel = draftMode
                   ? 'Návrhy od redaktorů i od ostatních hlavních adminů. Vlastní návrh musí schválit jiný hlavní admin.'
                   : 'Tady vidíš svoje návrhy. Po odeslání je zkontroluje hlavní admin a může je upravit, zveřejnit nebo zahodit.'}
               </p>
-              {drafts.length === 0 ? (
+              {pendingDrafts.length === 0 && allArticles.length === 0 ? (
                 <div class="admin-empty">
                   <Icon name="chat" />
-                  <p>Zatím tu nejsou žádné návrhy. Nový obsah vytvoříš v nabídce Možnosti redakce.</p>
+                  <p>Zatím tu nejsou žádné návrhy ani články. Nový obsah vytvoříš v nabídce Možnosti redakce.</p>
                 </div>
               ) : (
-                <div class="card-list">
-                  {drafts.map((d) => {
-                    const mine = d.createdById === user!.id;
-                    return (
-                      <article class:list={['mod-card', d.status]}>
-                        <header class="mod-card-head">
-                          <span class="mod-kind">{KIND_LABELS[d.kind] ?? d.kind}</span>
-                          <span class={`status ${d.status}`}>{STATUS_LABELS[d.status] ?? d.status}</span>
-                        </header>
-                        <div class="mod-card-body">
-                          <strong class="mod-title">{draftSummary(d)}</strong>
-                          <small class="mod-meta">{d.createdByEmail} · {fmtDate(d.createdAt.toISOString().slice(0, 10))}</small>
-                        </div>
-                        {d.status === 'pending' && (
-                          <footer class="mod-card-foot">
-                            {(isSuper || mine) && (
-                              <a class="btn btn-sm" href={`/redakce/draft?edit=${d.id}`}>Upravit</a>
-                            )}
-                            {isSuper && !mine && (
-                              <form
-                                method="post"
-                                action="/api/admin/draft"
-                                data-confirm="publish"
-                                data-confirm-title="Zveřejnit návrh?"
-                                data-confirm-text={`Návrh „${draftSummary(d)}“ se hned objeví na webu.`}
-                                data-confirm-label="Publikovat"
-                              >
-                                <input type="hidden" name="draftId" value={d.id} />
-                                <input type="hidden" name="action" value="publish" />
-                                <button class="btn blue btn-sm" type="submit">Publikovat</button>
-                              </form>
-                            )}
-                            {isSuper && mine && <small class="mod-note">Ke zveřejnění musí návrh schválit jiný hlavní admin.</small>}
-                            {isSuper && (
-                              <form
-                                method="post"
-                                action="/api/admin/draft"
-                                data-confirm="danger"
-                                data-confirm-title="Smazat návrh?"
-                                data-confirm-text={`Návrh „${draftSummary(d)}“ se nenávratně smaže.`}
-                                data-confirm-label="Smazat návrh"
-                              >
-                                <input type="hidden" name="draftId" value={d.id} />
-                                <input type="hidden" name="action" value="reject" />
-                                <button class="btn btn-sm" type="submit">Smazat návrh</button>
-                              </form>
-                            )}
-                          </footer>
-                        )}
-                      </article>
-                    );
-                  })}
-                </div>
+                <>
+                  {pendingDrafts.length > 0 && (
+                    <div class="card-list">
+                      {pendingDrafts.map((d) => {
+                        const mine = d.createdById === user!.id;
+                        return (
+                          <article class="mod-card pending">
+                            <header class="mod-card-head">
+                              <span class="mod-kind">{KIND_LABELS[d.kind] ?? d.kind}</span>
+                              <span class="status pending">{STATUS_LABELS[d.status] ?? d.status}</span>
+                            </header>
+                            <div class="mod-card-body">
+                              <strong class="mod-title">{draftSummary(d)}</strong>
+                              <small class="mod-meta">{d.createdByEmail} · {fmtDate(d.createdAt.toISOString().slice(0, 10))}</small>
+                            </div>
+                            <footer class="mod-card-foot">
+                              {(isSuper || mine) && (
+                                <a class="btn btn-sm" href={`/redakce/draft?edit=${d.id}`}>Upravit</a>
+                              )}
+                              {isSuper && !mine && (
+                                <form
+                                  method="post"
+                                  action="/api/admin/draft"
+                                  data-confirm="publish"
+                                  data-confirm-title="Zveřejnit návrh?"
+                                  data-confirm-text={`Návrh „${draftSummary(d)}“ se hned objeví na webu.`}
+                                  data-confirm-label="Publikovat"
+                                >
+                                  <input type="hidden" name="draftId" value={d.id} />
+                                  <input type="hidden" name="action" value="publish" />
+                                  <button class="btn blue btn-sm" type="submit">Publikovat</button>
+                                </form>
+                              )}
+                              {isSuper && mine && <small class="mod-note">Ke zveřejnění musí návrh schválit jiný hlavní admin.</small>}
+                              {isSuper && (
+                                <form
+                                  method="post"
+                                  action="/api/admin/draft"
+                                  data-confirm="danger"
+                                  data-confirm-title="Smazat návrh?"
+                                  data-confirm-text={`Návrh „${draftSummary(d)}“ se nenávratně smaže.`}
+                                  data-confirm-label="Smazat návrh"
+                                >
+                                  <input type="hidden" name="draftId" value={d.id} />
+                                  <input type="hidden" name="action" value="reject" />
+                                  <button class="btn btn-sm" type="submit">Smazat návrh</button>
+                                </form>
+                              )}
+                            </footer>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {allArticles.length > 0 && (
+                    <section class="draft-articles" id="clanky">
+                      <header class="compose-existing-head">
+                        <h3>Články</h3>
+                        <span>{allArticles.length}</span>
+                      </header>
+                      <div class="card-list">
+                        {pagedArticles.map((a) => {
+                          const st = articleStatus(a);
+                          const editHref = `/redakce/article?edit=${encodeURIComponent(a.slug)}`;
+                          return (
+                            <article class="mod-card">
+                              <header class="mod-card-head">
+                                <span class="mod-kind">Článek</span>
+                                <span class={`status ${st.cls}`}>{st.label}</span>
+                              </header>
+                              <div class="mod-card-body">
+                                <strong class="mod-title">{a.title}</strong>
+                                <small class="mod-meta">
+                                  {common.sectionMap[a.cat]?.name ?? a.cat} · {a.date.slice(0, 16).replace('T', ' ')} · {a.author}
+                                </small>
+                              </div>
+                              <footer class="mod-card-foot">
+                                <a class="btn btn-sm" href={editHref}>
+                                  {isSuper ? 'Upravit' : 'Navrhnout úpravu'}
+                                </a>
+                                {isSuper && (
+                                  <form
+                                    method="post"
+                                    action="/api/admin/article/delete"
+                                    data-confirm="danger"
+                                    data-confirm-title="Smazat článek?"
+                                    data-confirm-text={`Článek „${a.title}“ se nenávratně smaže i s diskuzí.`}
+                                    data-confirm-label="Smazat článek"
+                                  >
+                                    <input type="hidden" name="slug" value={a.slug} />
+                                    <button class="btn btn-sm" type="submit">Smazat</button>
+                                  </form>
+                                )}
+                              </footer>
+                            </article>
+                          );
+                        })}
+                      </div>
+                      {articlePageCount > 1 && (
+                        <nav class="pager" aria-label="Stránkování článků">
+                          {articlePage > 1 ? (
+                            <a class="btn btn-sm" href={`/redakce/draft?strana=${articlePage - 1}#clanky`} rel="prev">← Předchozí</a>
+                          ) : (
+                            <span class="btn btn-sm pager-off" aria-disabled="true">← Předchozí</span>
+                          )}
+                          <span class="pager-info">
+                            {String((articlePage - 1) * ARTICLE_PAGE_SIZE + 1).padStart(2, '0')}–{String(
+                              Math.min(articlePage * ARTICLE_PAGE_SIZE, allArticles.length),
+                            ).padStart(2, '0')} z {allArticles.length} · Strana {articlePage} / {articlePageCount}
+                          </span>
+                          {articlePage < articlePageCount ? (
+                            <a class="btn btn-sm" href={`/redakce/draft?strana=${articlePage + 1}#clanky`} rel="next">Další →</a>
+                          ) : (
+                            <span class="btn btn-sm pager-off" aria-disabled="true">Další →</span>
+                          )}
+                        </nav>
+                      )}
+                    </section>
+                  )}
+                </>
               )}
             </>
           )}
@@ -667,7 +751,7 @@ const submitLabel = draftMode
               {formKind === 'article'
                 ? draftMode
                   ? <a class="compose-cancel" href="/redakce/draft">Zrušit úpravy</a>
-                  : articleEdit?.slug && <a class="compose-cancel" href="/redakce/article">Zrušit úpravy</a>
+                  : articleEdit?.slug && <a class="compose-cancel" href="/redakce/draft#clanky">Zrušit úpravy</a>
                 : draftMode
                   ? <a class="compose-cancel" href="/redakce/draft">Zrušit úpravy</a>
                   : editParam && Object.hasOwn(RECORD_TABS, tab) && <a class="compose-cancel" href={`/redakce/${tab}`}>Zrušit úpravy</a>}
@@ -897,34 +981,6 @@ const submitLabel = draftMode
             </div>
           )}
         </>
-      )}
-
-      {tab === 'article' && (
-        <section class="compose-existing">
-          <header class="compose-existing-head">
-            <h3>Existující články</h3>
-            <span>{data!.articles.length}</span>
-          </header>
-          {data!.articles.length === 0 ? (
-            <p class="empty">Zatím tu nejsou žádné články.</p>
-          ) : (
-            <div class="existing-list">
-              {data!.articles.map((a) => {
-                const status = a.draft ? 'Koncept' : a.date > nowIso ? 'Plánováno' : '';
-                return (
-                  <a class="existing-row" href={`/redakce/article?edit=${encodeURIComponent(a.slug)}`}>
-                    <span class="existing-main">
-                      <strong>{a.title}</strong>
-                      <small>{common.sectionMap[a.cat]?.name ?? a.cat} · {a.date.slice(0, 16).replace('T', ' ')}</small>
-                    </span>
-                    {status && <span class:list={['existing-status', status === 'Koncept' && 'is-draft']}>{status}</span>}
-                    <span class="existing-act">{isSuper ? 'Upravit' : 'Navrhnout úpravu'} <Icon name="up" /></span>
-                  </a>
-                );
-              })}
-            </div>
-          )}
-        </section>
       )}
 
       {tab === 'author' && (
