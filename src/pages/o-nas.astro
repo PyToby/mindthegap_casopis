@@ -9,12 +9,22 @@ const user = Astro.locals.user;
 const page = STATIC_PAGES['o-nas'];
 const paragraphs = (page?.body ?? '').split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
 
+// Fotografie zakladatelů jsou statické soubory v src/assets/founders/ (jméno souboru = slug).
+// Astro je při buildu zkopíruje do výstupu, takže fungují lokálně, na Cloudflare i na rosti.cz.
+const founderPhotos = import.meta.glob<string>('/src/assets/founders/*.{webp,jpg,jpeg,png,avif}', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+});
+const photoFor = (slug: string) =>
+  Object.entries(founderPhotos).find(([file]) => file.replace(/^.*\//, '').replace(/\.[^.]+$/, '') === slug)?.[1] ?? '';
+
 /** Zakladatelé READ THE GAP (ukázková data – jména i projekty jsou smyšlené). */
 type FounderProject = { name: string; href: string; note: string };
 type Founder = {
   name: string;
   role: string;
-  photo: string;
+  slug: string;
   short: string;
   bio: string[];
   projects: FounderProject[];
@@ -24,8 +34,8 @@ const FOUNDERS: Founder[] = [
   {
     name: 'Ondřej Novák',
     role: 'Šéfredaktor · ekonomika a firmy',
-    // Fotografie: vlož sem cestu k obrázku, např. '/uploads/ondrej-novak.webp'.
-    photo: '',
+    // Fotografie: vlož soubor src/assets/founders/ondrej-novak.webp (nebo .jpg/.png).
+    slug: 'ondrej-novak',
     short: 'Píše o českých firmách, trzích a penězích, které za nimi stojí. Deset let strávil v byznysové redakci.',
     bio: [
       'Ondřej dřív psal o velkých českých firmách a jejich vlastnících. Vadilo mu, že čtenář často dostane jen výsledek hospodaření bez toho, aby pochopil, jak k němu firma přišla. READ THE GAP založil, aby každý text vysvětlil souvislosti a přiznal, co neví.',
@@ -40,8 +50,8 @@ const FOUNDERS: Founder[] = [
   {
     name: 'Tereza Dvořáková',
     role: 'Vedoucí dat a vizualizací',
-    // Fotografie: vlož sem cestu k obrázku, např. '/uploads/tereza-dvorakova.webp'.
-    photo: '',
+    // Fotografie: vlož soubor src/assets/founders/tereza-dvorakova.webp (nebo .jpg/.png).
+    slug: 'tereza-dvorakova',
     short: 'Mění čísla v grafy, které dávají smysl. Hlídá data, ankety a metodiku výzkumů.',
     bio: [
       'Tereza pracovala jako datová analytička v e-commerce. V READ THE GAP staví grafy a tabulky tak, aby čtenář viděl hlavní číslo i to, co za ním chybí.',
@@ -56,8 +66,8 @@ const FOUNDERS: Founder[] = [
   {
     name: 'Jakub Svoboda',
     role: 'Technologický editor · AI a startupy',
-    // Fotografie: vlož sem cestu k obrázku, např. '/uploads/jakub-svoboda.webp'.
-    photo: '',
+    // Fotografie: vlož soubor src/assets/founders/jakub-svoboda.webp (nebo .jpg/.png).
+    slug: 'jakub-svoboda',
     short: 'Sleduje, co umělá inteligence mění v práci a podnikání. Píše o technologiích bez hype.',
     bio: [
       'Jakub prošel dvěma startupy, kde měl na starosti produkt. Dnes vysvětluje, jak technologické firmy vydělávají a kde končí sliby.',
@@ -72,8 +82,8 @@ const FOUNDERS: Founder[] = [
   {
     name: 'Eliška Horáková',
     role: 'Obchodní ředitelka · komunita a partnerství',
-    // Fotografie: vlož sem cestu k obrázku, např. '/uploads/eliska-horakova.webp'.
-    photo: '',
+    // Fotografie: vlož soubor src/assets/founders/eliska-horakova.webp (nebo .jpg/.png).
+    slug: 'eliska-horakova',
     short: 'Hledá partnerství, která nepokřiví obsah. Stará se o čtenářský klub a členskou podporu.',
     bio: [
       'Eliška roky prodávala reklamu v médiích a věděla, že inzerent nesmí mluvit do tématu. V READ THE GAP staví příjmy z členské podpory, newsletteru a vzdělávacích projektů.',
@@ -104,7 +114,7 @@ const FOUNDERS: Founder[] = [
           <details class="founder">
             <summary class="founder-sum">
               <div class="founder-photo">
-                {f.photo && <img src={f.photo} alt={f.name} width="360" height="450" loading="lazy" decoding="async" />}
+                {photoFor(f.slug) && <img src={photoFor(f.slug)} alt={f.name} width="360" height="450" loading="lazy" decoding="async" />}
               </div>
               <div class="founder-brief">
                 <span class="founder-role">{f.role}</span>

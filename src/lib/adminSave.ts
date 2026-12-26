@@ -81,6 +81,16 @@ function parseBody(text: string): ParsedBlock[] {
       }
       continue;
     }
+    if (/^obr[áa]zek:/i.test(s)) {
+      const rest = s.replace(/^obr[áa]zek:\s*/i, '');
+      const bar = rest.indexOf('|');
+      const src = (bar === -1 ? rest : rest.slice(0, bar)).trim();
+      const alt = (bar === -1 ? '' : rest.slice(bar + 1)).trim();
+      if (isSafeImageSrc(src)) {
+        blocks.push({ kind: 'image', text: alt, data: { src, alt } });
+        continue;
+      }
+    }
     if (s.startsWith('|')) {
       const parsed: string[][] = [];
       let header = false;
@@ -113,7 +123,11 @@ function parseBody(text: string): ParsedBlock[] {
     else blocks.push({ kind: 'paragraph', text: s });
   }
   if (caption) blocks.push({ kind: 'paragraph', text: `Tabulka: ${caption}` });
-  return blocks.filter((b) => b.kind === 'table' || b.text.length > 0);
+  return blocks.filter((b) => b.kind === 'table' || b.kind === 'image' || b.text.length > 0);
+}
+
+function isSafeImageSrc(src: string): boolean {
+  return /^https?:\/\//i.test(src) || (src.startsWith('/') && !src.startsWith('//'));
 }
 
 function str(payload: DraftPayload, key: string): string {

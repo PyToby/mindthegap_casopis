@@ -61,9 +61,13 @@ function supabaseProjectUrl(): string | undefined {
   }
 }
 
+/** Options for image compression. Covers force the homepage card ratio; inline article images keep the crop's own ratio. */
+export type CompressOptions = { freeAspect?: boolean };
+
 /** Compress an image: auto-rotate by EXIF, fit inside 1600px, crop to the chosen area (default:
- * centre of the largest homepage card ratio area) at ratio 1,52 : 1, and encode as WebP at quality 78. */
-export async function compressImage(bytes: Buffer, crop?: CropRect): Promise<Buffer> {
+ * centre of the largest homepage card ratio area) at ratio 1,52 : 1, and encode as WebP at quality 78.
+ * With `freeAspect` the image keeps the chosen crop's aspect ratio (or the original one without a crop). */
+export async function compressImage(bytes: Buffer, crop?: CropRect, opts: CompressOptions = {}): Promise<Buffer> {
   const { default: sharp } = await import('sharp');
   try {
     const { data, info } = await sharp(bytes)
@@ -82,14 +86,16 @@ export async function compressImage(bytes: Buffer, crop?: CropRect): Promise<Buf
       height = Math.min(info.height - top, Math.max(1, Math.round(crop.height * info.height)));
     }
     // Force the homepage card ratio, keeping the centre of the chosen area.
-    if (width / height > CARD_ASPECT_RATIO) {
-      const nw = Math.max(1, Math.round(height * CARD_ASPECT_RATIO));
-      left += Math.floor((width - nw) / 2);
-      width = nw;
-    } else {
-      const nh = Math.max(1, Math.round(width / CARD_ASPECT_RATIO));
-      top += Math.floor((height - nh) / 2);
-      height = nh;
+    if (!opts.freeAspect) {
+      if (width / height > CARD_ASPECT_RATIO) {
+        const nw = Math.max(1, Math.round(height * CARD_ASPECT_RATIO));
+        left += Math.floor((width - nw) / 2);
+        width = nw;
+      } else {
+        const nh = Math.max(1, Math.round(width / CARD_ASPECT_RATIO));
+        top += Math.floor((height - nh) / 2);
+        height = nh;
+      }
     }
     return await sharp(data, { raw: { width: info.width, height: info.height, channels: info.channels } })
       .extract({ left, top, width, height })
@@ -125,7 +131,11 @@ async function uploadToSupabase(name: string, bytes: Buffer, url: string, key: s
  * Uses Supabase Storage when SUPABASE_SERVICE_ROLE_KEY is set, otherwise local disk on Node.
  * Returns the public URL.
  */
-export async function saveUploadedImage(file: UploadFile, crop?: CropRect): Promise<string> {
+export async function saveUploadedImage(
+  file: UploadFile,
+  crop?: CropRect,
+  opts: CompressOptions = {},
+): Promise<string> {
   if (!ALLOWED_TYPES.has(file.type)) {
     throw new Error('Povolené jsou jen obrázky JPG, PNG, WebP a AVIF.');
   }
@@ -136,7 +146,7 @@ export async function saveUploadedImage(file: UploadFile, crop?: CropRect): Prom
     );
   }
 
-  const compressed = await compressImage(Buffer.from(await file.arrayBuffer()), crop);
+  const compressed = await compressImage(Buffer.from(await file.arrayBuffer()), crop, opts);
   const name = `${randomUUID()}.webp`;
 
   const key = env('SUPABASE_SERVICE_ROLE_KEY');

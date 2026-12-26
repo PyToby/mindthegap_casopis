@@ -153,10 +153,16 @@ if (draftMode) {
         date: a.date,
         lead: a.lead,
         body: a.blocks
-          .filter((b) => b.kind === 'paragraph' || b.kind === 'heading' || b.kind === 'quote' || b.kind === 'table' || b.kind === 'chart')
+          .filter((b) => b.kind === 'paragraph' || b.kind === 'heading' || b.kind === 'quote' || b.kind === 'table' || b.kind === 'chart' || b.kind === 'image')
           .map((b) => {
             if (b.kind === 'heading') return `## ${b.text}`;
             if (b.kind === 'quote') return `!${b.text}`;
+            if (b.kind === 'image') {
+              const im = (b.data ?? null) as { src?: string; alt?: string } | null;
+              if (!im?.src) return '';
+              const cap = (im.alt ?? '').replace(/\s*\n\s*/g, ' ').trim();
+              return `Obrázek: ${im.src}${cap ? ` | ${cap}` : ''}`;
+            }
             if (b.kind === 'chart') {
               const spec = normalizeChartSpec(b.data);
               return spec ? chartToLines(spec).join('\n') : '';
@@ -589,11 +595,12 @@ const submitLabel = draftMode
                         </button>
                       </div>
                       <textarea id="article-body" name="body" class="doc-source" spellcheck="false">{articleEdit?.body ?? ''}</textarea>
-                      <p class="editor-field-hint">Otevři celý editor a piš jako v dokumentu. Tlačítka upraví zvýrazněný text, tabulka a graf se vkládají i upravují vizuálně.</p>
+                                              <p class="editor-field-hint">Otevři celý editor a piš jako v dokumentu. Tlačítka upraví zvýrazněný text, obrázek, tabulka a graf se vkládají i upravují vizuálně.</p>
                       <details class="fmt-help">
                         <summary>Zápis formátování ručně</summary>
                         <p>Každý odstavec na vlastní řádek, ## mezititulek, ! důležitá věta, **tučně**, *kurzíva*, __podtržení__, [text](adresa). Tabulka: řádky | buňka | buňka | a popisek na samostatném řádku Tabulka: Název.</p>
                         <p>Graf: řádek Graf: sloupce | Název grafu a pod ním řádky | Popisek | Hodnota |. Typy: sloupce, pruhy, cara, kolac, donut.</p>
+                        <p>Obrázek: řádek Obrázek: /uploads/soubor.webp | Popisek (popisek je nepovinný).</p>
                         <p>Klávesy: Ctrl+B tučně, Ctrl+I kurzíva, Ctrl+U podtržení, Ctrl+K odkaz, Ctrl+\ zruší formátování. Na macOS použij Command místo Ctrl. Enter začne nový odstavec stylem Text bez formátování. Tlačítko B, I nebo U bez zvýraznění přepne další psaní. Ctrl+Z vrátí zpět, Ctrl+Shift+Z nebo Ctrl+Y vrátí vpřed.</p>
                       </details>
                     </div>
@@ -828,6 +835,28 @@ const submitLabel = draftMode
                     </div>
                     <button type="button" class="doc-tool" data-cmd="removeFormat" aria-label="Odstranit formátování" title="Odstranit formátování"><Icon name="clear" /></button>
                     <div class="doc-pop-wrap">
+                      <button type="button" class="doc-tool" data-doc-image aria-haspopup="dialog" aria-expanded="false" aria-label="Vložit obrázek" title="Vložit obrázek"><Icon name="image" /><span>Obrázek</span><Icon name="chev" /></button>
+                      <div class="doc-pop image-pop" role="dialog" aria-label="Vložit obrázek" hidden data-imagepop>
+                        <p class="doc-pop-label">Vložit obrázek</p>
+                        <div class="image-pick-row">
+                          <label class="doc-chip image-pick">
+                            <Icon name="plus" /> <span data-image-pick-label>Vybrat soubor</span>
+                            <input type="file" class="image-file" accept="image/jpeg,image/png,image/webp,image/avif" tabindex="-1" data-image-file />
+                          </label>
+                          <button type="button" class="doc-chip" data-image-crop hidden><Icon name="expand" /> Oříznout</button>
+                        </div>
+                        <p class="doc-pop-note image-state" data-image-crop-state>Žádný soubor · JPG, PNG, WebP, AVIF · max. 15 MB</p>
+                        <label class="doc-pop-label" for="doc-image-caption">Popisek (nepovinný)</label>
+                        <input id="doc-image-caption" class="doc-pop-input" type="text" maxlength="160" placeholder="Např. Ilustrační foto" autocomplete="off" data-image-caption />
+                        <p class="doc-pop-msg" data-image-msg hidden></p>
+                        <div class="doc-pop-actions">
+                          <button type="button" class="btn blue doc-pop-btn" data-image-apply>Vložit obrázek</button>
+                          <button type="button" class="btn doc-pop-btn" data-image-cancel>Zrušit</button>
+                        </div>
+                        <p class="doc-pop-hint">Obrázek se zmenší na max. 1600 px a uloží jako WebP. Poměr stran zůstane podle výřezu. Oříznutí je volitelné.</p>
+                      </div>
+                    </div>
+                    <div class="doc-pop-wrap">
                       <button type="button" class="doc-tool" data-doc-table aria-haspopup="dialog" aria-expanded="false" aria-label="Vložit tabulku" title="Vložit tabulku"><Icon name="table" /><span>Tabulka</span><Icon name="chev" /></button>
                       <div class="doc-pop tbl-pop" role="dialog" aria-label="Vložit tabulku" hidden data-tblpop>
                         <p class="doc-pop-label">Vložit tabulku</p>
@@ -893,6 +922,11 @@ const submitLabel = draftMode
                   <span class="doc-tb-size" data-chartbar-label>Sloupcový graf</span>
                   <button type="button" class="doc-chip" data-chart-edit><Icon name="graph" /> Upravit graf</button>
                   <button type="button" class="doc-chip doc-chip-danger" data-chart-del><Icon name="trash" /> Smazat graf</button>
+                </div>
+                <div class="doc-tablebar doc-imagebar" data-imagebar hidden>
+                  <span class="doc-tb-label">Obrázek</span>
+                  <span class="doc-tb-size">Vložený obrázek v článku</span>
+                  <button type="button" class="doc-chip doc-chip-danger" data-image-del><Icon name="trash" /> Smazat obrázek</button>
                 </div>
               </div>
               <div class="doc-scroll">

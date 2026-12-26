@@ -1,6 +1,6 @@
 /** Fixed site content that does not need the database. */
 
-export const SITE_MARK_URL = '/uploads/seed-mark.svg';
+export const SITE_MARK_URL = '/img/mark.svg';
 export const GLOSSARY_START = '2026-12-01';
 
 export const SECTIONS = [

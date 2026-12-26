@@ -64,12 +64,7 @@ async function main() {
     return;
   }
 
-  // 1. Images: save mark + covers to the uploads volume, keep remote photos as URLs.
-  const markFile = dataUriToFile(content.markURL);
-  const markName = `seed-mark${markFile.ext}`;
-  await writeFile(path.join(UPLOAD_DIR, markName), markFile.bytes);
-
-
+  // 1. Images: save covers to the uploads volume, keep remote photos as URLs.
   const imageIdByKey = new Map<string, number>();
   for (const [key, uri] of Object.entries(content.covers)) {
     const file = dataUriToFile(uri);

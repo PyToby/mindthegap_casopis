@@ -53,6 +53,26 @@ const photo =
       {article.blocks.map((b) => {
         if (b.kind === 'quote') return <blockquote set:html={renderInline(b.text)} />;
         if (b.kind === 'heading') return <h2 set:html={renderInline(b.text)} />;
+        if (b.kind === 'image') {
+          const im = (b.data ?? null) as { src?: string; alt?: string } | null;
+          const src = (im?.src ?? '').trim();
+          if (!src) return null;
+          if (!/^https?:\/\//i.test(src) && !(src.startsWith('/') && !src.startsWith('//'))) return null;
+          const alt = im?.alt ?? '';
+          return (
+            <figure class="article-image">
+              <img
+                referrerpolicy="no-referrer"
+                src={src}
+                alt={alt}
+                loading="lazy"
+                decoding="async"
+                onerror="this.parentElement.hidden=true"
+              />
+              {alt && <figcaption set:html={renderInline(alt)} />}
+            </figure>
+          );
+        }
         if (b.kind === 'chart') {
           const spec = normalizeChartSpec(b.data);
           if (!spec) return null;

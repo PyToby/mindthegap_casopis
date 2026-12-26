@@ -34,6 +34,33 @@
   let crop = null; // working crop, normalized {x,y,w,h}
   let saved = null; // applied crop, normalized
   let lastFocus = null;
+  let request = null; // pending promise resolver for inline article images
+  let freeMode = false; // inline images keep any aspect ratio they crop to
+  const cropTitleEl = modal.querySelector('.crop-head h2');
+  const cropTextEl = modal.querySelector('.crop-head p');
+  const chromeDefaults = {
+    title: cropTitleEl ? cropTitleEl.textContent : '',
+    text: cropTextEl ? cropTextEl.textContent : '',
+    cancel: cancelBtn ? cancelBtn.textContent : '',
+    apply: applyBtn ? applyBtn.textContent : '',
+  };
+  const setCropChrome = (free) => {
+    if (cropTitleEl) cropTitleEl.textContent = free ? 'Oříznout obrázek' : chromeDefaults.title;
+    if (cropTextEl) {
+      cropTextEl.textContent = free
+        ? 'Volitelné. Tažením posuneš výřez a tažením za roh ho zmenšíš. Bez potvrzení se vloží celý obrázek.'
+        : chromeDefaults.text;
+    }
+    if (cancelBtn) cancelBtn.textContent = free ? 'Bez oříznutí' : chromeDefaults.cancel;
+    if (applyBtn) applyBtn.textContent = free ? 'Použít výřez' : chromeDefaults.apply;
+  };
+  const cleanupRequest = () => {
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    objectUrl = '';
+    loaded = false;
+    crop = null;
+    img.removeAttribute('src');
+  };
 
   // Normalized height per normalized width so pixels keep RATIO.
   const kFactor = () => {
@@ -62,10 +89,17 @@
     modal.hidden = false;
     document.documentElement.classList.add('crop-lock');
     fitStage();
+    const free = !!(request && freeMode);
+    stage.classList.toggle('is-free', free);
+    setCropChrome(free);
     if (!crop) {
-      const k = kFactor();
-      const w = Math.min(1, 1 / k);
-      crop = { x: (1 - w) / 2, y: (1 - w * k) / 2, w, h: w * k };
+      if (free) {
+        crop = { x: 0, y: 0, w: 1, h: 1 };
+      } else {
+        const k = kFactor();
+        const w = Math.min(1, 1 / k);
+        crop = { x: (1 - w) / 2, y: (1 - w * k) / 2, w, h: w * k };
+      }
     }
     paint();
     applyBtn?.focus();
@@ -104,6 +138,17 @@
   };
   const applyCrop = () => {
     if (!crop) return;
+    if (request) {
+      const req = request;
+      const result = { x: crop.x, y: crop.y, w: crop.w, h: crop.h };
+      request = null;
+      freeMode = false;
+      modal.hidden = true;
+      document.documentElement.classList.remove('crop-lock');
+      cleanupRequest();
+      req.resolve(result);
+      return;
+    }
     saved = { ...crop };
     fields.x.value = crop.x.toFixed(4);
     fields.y.value = crop.y.toFixed(4);
@@ -148,6 +193,24 @@
     // The opposite corner stays fixed.
     const ax = west ? crop.x + crop.w : crop.x;
     const ay = north ? crop.y + crop.h : crop.y;
+    if (request && freeMode) {
+      const freeMaxW = west ? ax : 1 - ax;
+      const freeMaxH = north ? ay : 1 - ay;
+      drag((e) => {
+        const r = stage.getBoundingClientRect();
+        const p = stagePointer(e);
+        const minW = Math.min(freeMaxW, 24 / Math.max(1, r.width));
+        const minH = Math.min(freeMaxH, 24 / Math.max(1, r.height));
+        const w = clamp(west ? ax - p.x : p.x - ax, minW, freeMaxW);
+        const h = clamp(north ? ay - p.y : p.y - ay, minH, freeMaxH);
+        crop.w = w;
+        crop.h = h;
+        crop.x = west ? ax - w : ax;
+        crop.y = north ? ay - h : ay;
+        paint();
+      });
+      return;
+    }
     const maxW = west
       ? north
         ? Math.min(ax, ay / k)
@@ -243,6 +306,15 @@
   });
   applyBtn?.addEventListener('click', applyCrop);
   cancelBtn?.addEventListener('click', () => {
+    if (request) {
+      const req = request;
+      request = null;
+      freeMode = false;
+      closeModal();
+      cleanupRequest();
+      req.resolve(null);
+      return;
+    }
     if (saved) {
       crop = { ...saved };
       closeModal();
@@ -264,6 +336,41 @@
   window.addEventListener('resize', () => {
     if (!modal.hidden) fitStage();
   });
+  // Free-ratio crop for images in the article body. Resolves a normalized crop or null (whole image).
+  window.__mtgCrop = {
+    open(file, opts = {}) {
+      return new Promise((resolve) => {
+        if (request) {
+          resolve(null);
+          return;
+        }
+        if (!file || !checkFile(file)) {
+          resolve({ error: 'Soubor nejde použít.' });
+          return;
+        }
+        request = { resolve };
+        freeMode = opts.free !== false;
+        if (objectUrl) URL.revokeObjectURL(objectUrl);
+        objectUrl = URL.createObjectURL(file);
+        loaded = false;
+        crop = null;
+        img.onload = () => {
+          if (!request) return;
+          loaded = true;
+          crop = null;
+          openModal();
+        };
+        img.onerror = () => {
+          const req = request;
+          request = null;
+          freeMode = false;
+          cleanupRequest();
+          if (req) req.resolve({ error: 'Tento soubor se nepodařilo načíst jako obrázek.' });
+        };
+        img.src = objectUrl;
+      });
+    },
+  };
 })();
 
 /* ---------- Redakce: full document editor ---------- */
@@ -300,6 +407,16 @@
   const chartDonutWrap = root.querySelector('[data-chart-donut-wrap]');
   const chartDonutInput = root.querySelector('[data-chart-donut]');
   const chartFileInput = root.querySelector('[data-chart-file]');
+  const imagePop = root.querySelector('[data-imagepop]');
+  const imageBtn = root.querySelector('[data-doc-image]');
+  const imageBar = root.querySelector('[data-imagebar]');
+  const imageFileInput = root.querySelector('[data-image-file]');
+  const imagePickLabel = root.querySelector('[data-image-pick-label]');
+  const imageCropState = root.querySelector('[data-image-crop-state]');
+  const imageCropBtn = root.querySelector('[data-image-crop]');
+  const imageCaptionInput = root.querySelector('[data-image-caption]');
+  const imageMsg = root.querySelector('[data-image-msg]');
+  const imageApplyBtn = root.querySelector('[data-image-apply]');
   const docScroll = root.querySelector('.doc-scroll');
   if (!sheet) return;
 
@@ -496,6 +613,15 @@
         }
         const spec = chartSpecFromCells(chartHeader[1] || '', (chartHeader[2] || '').trim(), rows);
         if (spec) out.push(chartFigureHtml(spec));
+        continue;
+      }
+      if (/^obr[áa]zek:/i.test(s)) {
+        const rest = s.replace(/^obr[áa]zek:\s*/i, '');
+        const bar = rest.indexOf('|');
+        const src = (bar === -1 ? rest : rest.slice(0, bar)).trim();
+        const alt = (bar === -1 ? '' : rest.slice(bar + 1)).trim();
+        if (safeImageSrc(src)) out.push(imageHtmlFromData(src, alt));
+        else out.push(`<p>${mdInline(s)}</p>`);
         continue;
       }
       if (s.startsWith('|')) {
@@ -1545,6 +1671,168 @@
     commitHistory('chart');
   }
 
+  /* ---- inline images ---- */
+  const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'];
+  const IMAGE_MAX_BYTES = 15 * 1024 * 1024;
+  let imageFile = null;
+  let imageCrop = null;
+  let savedImageRange = null;
+  let activeImage = null;
+  let imageUploading = false;
+
+  function safeImageSrc(src) {
+    const t = String(src || '').trim();
+    return /^https?:\/\//i.test(t) || (t.startsWith('/') && !t.startsWith('//'));
+  }
+  function imageHtmlFromData(src, alt) {
+    return `<figure class="doc-image" contenteditable="false" data-src="${escAttr(src)}"><img src="${escAttr(src)}" alt="" loading="lazy" decoding="async" draggable="false"><figcaption contenteditable="true" data-empty="${alt ? '0' : '1'}">${alt ? mdInline(alt) : ''}</figcaption></figure>`;
+  }
+  function imageFigFromData(src, alt) {
+    const box = document.createElement('div');
+    box.innerHTML = imageHtmlFromData(src, alt);
+    return box.firstElementChild;
+  }
+  function showImageMsg(text) {
+    if (!imageMsg) return;
+    imageMsg.textContent = text;
+    imageMsg.hidden = false;
+  }
+  function hideImageMsg() {
+    if (!imageMsg) return;
+    imageMsg.hidden = true;
+    imageMsg.textContent = '';
+  }
+  function resetImagePick() {
+    imageFile = null;
+    imageCrop = null;
+    if (imageFileInput) imageFileInput.value = '';
+    if (imagePickLabel) imagePickLabel.textContent = 'Vybrat soubor';
+    if (imageCropState) imageCropState.textContent = 'Žádný soubor · JPG, PNG, WebP, AVIF · max. 15 MB';
+    if (imageCropBtn) imageCropBtn.hidden = true;
+  }
+  function updateImageCropState() {
+    if (!imageCropState || !imageFile) return;
+    if (imageCrop) {
+      const pct = (n) => Math.round(n * 100);
+      imageCropState.textContent = `Výřez ${pct(imageCrop.w)} % × ${pct(imageCrop.h)} %`;
+    } else {
+      imageCropState.textContent = 'Bez oříznutí · celý obrázek';
+    }
+  }
+  function openImageCrop() {
+    if (!imageFile || !window.__mtgCrop) return;
+    window.__mtgCrop.open(imageFile, { free: true }).then((res) => {
+      if (!res) {
+        updateImageCropState();
+        return;
+      }
+      if (res.error) {
+        showImageMsg(res.error);
+        return;
+      }
+      imageCrop = res;
+      updateImageCropState();
+      hideImageMsg();
+    });
+  }
+  function openImagePop() {
+    if (!imagePop) return;
+    savedImageRange = savedInsertRange();
+    resetImagePick();
+    if (imageCaptionInput) imageCaptionInput.value = '';
+    hideImageMsg();
+    placePop(imagePop, imageBtn);
+    imageBtn?.setAttribute('aria-expanded', 'true');
+  }
+  function insertImageFigure(src, alt) {
+    sheet.focus();
+    if (savedImageRange && sheet.contains(savedImageRange.startContainer)) focusRange(savedImageRange.cloneRange());
+    else placeCaretAtEnd();
+    const range = currentRange();
+    const fig = imageFigFromData(src, alt);
+    if (!fig) return;
+    const trailing = document.createElement('p');
+    trailing.innerHTML = '<br>';
+    const top = range ? topBlockOf(range) : sheet;
+    if (top && top !== sheet && top.tagName === 'P' && top.textContent.trim() === '') top.replaceWith(fig, trailing);
+    else if (top && top !== sheet) top.after(fig, trailing);
+    else sheet.append(fig, trailing);
+    closePops();
+    savedImageRange = null;
+    afterEdit();
+    focusParagraphEnd(trailing);
+    setActiveImage(null);
+    refreshTools();
+    commitHistory('image');
+  }
+  async function uploadAndInsertImage() {
+    if (imageUploading) return;
+    if (!imageFile) {
+      showImageMsg('Vyber obrázek.');
+      return;
+    }
+    const caption = (imageCaptionInput?.value || '').replace(/\s+/g, ' ').trim().slice(0, 160);
+    const fd = new FormData();
+    fd.append('image', imageFile);
+    fd.append('alt', caption);
+    if (imageCrop) {
+      fd.append('cropX', imageCrop.x.toFixed(4));
+      fd.append('cropY', imageCrop.y.toFixed(4));
+      fd.append('cropW', imageCrop.w.toFixed(4));
+      fd.append('cropH', imageCrop.h.toFixed(4));
+    }
+    imageUploading = true;
+    if (imageApplyBtn) {
+      imageApplyBtn.disabled = true;
+      imageApplyBtn.textContent = 'Nahrávám…';
+    }
+    hideImageMsg();
+    try {
+      const res = await fetch('/api/admin/upload', {
+        method: 'POST',
+        body: fd,
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data || !data.url) throw new Error((data && data.error) || 'Obrázek se nepodařilo nahrát.');
+      insertImageFigure(String(data.url), typeof data.alt === 'string' ? data.alt : caption);
+    } catch (err) {
+      showImageMsg(err instanceof Error ? err.message : 'Obrázek se nepodařilo nahrát.');
+    } finally {
+      imageUploading = false;
+      if (imageApplyBtn) {
+        imageApplyBtn.disabled = false;
+        imageApplyBtn.textContent = 'Vložit obrázek';
+      }
+    }
+  }
+  function setActiveImage(fig) {
+    const next = fig && fig.isConnected ? fig : null;
+    if (activeImage === next) return;
+    if (activeImage) activeImage.classList.remove('is-active');
+    activeImage = next;
+    if (activeImage) activeImage.classList.add('is-active');
+    if (imageBar) imageBar.hidden = !activeImage;
+  }
+  function deleteImage() {
+    const fig = activeImage && activeImage.isConnected ? activeImage : null;
+    if (!fig) return;
+    const next = fig.nextElementSibling;
+    const prev = fig.previousElementSibling;
+    fig.remove();
+    setActiveImage(null);
+    afterEdit();
+    const p = next && next.tagName === 'P' ? next : prev && prev.tagName === 'P' ? prev : null;
+    if (p) focusParagraphEnd(p);
+    else {
+      sheet.focus();
+      placeCaretAtEnd();
+    }
+    refreshTools();
+    commitHistory('image');
+  }
+
   function serializeDoc() {
     const lines = [];
     const pushParagraphs = (el) => {
@@ -1563,6 +1851,16 @@
         }
         if (child.nodeType !== 1) continue;
         const tag = child.tagName;
+        if (tag === 'FIGURE' && child.classList && child.classList.contains('doc-image')) {
+          const imgEl = child.querySelector('img');
+          const src = (child.dataset.src || (imgEl && imgEl.getAttribute('src')) || '').trim();
+          if (safeImageSrc(src)) {
+            const capEl = child.querySelector(':scope > figcaption');
+            const cap = capEl ? inlineMd(capEl).replace(/\s*\n\s*/g, ' ').trim() : '';
+            lines.push(`Obrázek: ${src}${cap ? ` | ${cap}` : ''}`);
+          }
+          continue;
+        }
         if (tag === 'FIGURE' && child.classList && child.classList.contains('doc-chart')) {
           const spec = chartFromEl(child);
           if (spec) lines.push(...chartToLines(spec));
@@ -2388,10 +2686,13 @@
     const text = stripZw(sheet.innerText || sheet.textContent || '').replace(/\u00a0/g, ' ');
     const words = text.trim().split(/\s+/).filter(Boolean).length;
     if (countEl) countEl.textContent = wordLabel(words);
-    const empty = text.trim() === '' && !sheet.querySelector('table, .doc-chart');
+    const empty = text.trim() === '' && !sheet.querySelector('table, .doc-chart, .doc-image');
     sheet.dataset.empty = empty ? '1' : '0';
     if (activeChart && !activeChart.isConnected) setActiveChart(null);
     sheet.querySelectorAll('caption').forEach((c) => {
+      c.dataset.empty = (c.textContent || '').trim() ? '0' : '1';
+    });
+    sheet.querySelectorAll('.doc-image > figcaption').forEach((c) => {
       c.dataset.empty = (c.textContent || '').trim() ? '0' : '1';
     });
     if (activeTable && activeTable.isConnected) updateTableBar(activeTable);
@@ -2521,7 +2822,10 @@
     pop.style.top = top + 'px';
   }
   const popIsOpen = () =>
-    !!(linkPop && !linkPop.hidden) || !!(tblPop && !tblPop.hidden) || !!(chartPop && !chartPop.hidden);
+    !!(linkPop && !linkPop.hidden) ||
+    !!(tblPop && !tblPop.hidden) ||
+    !!(chartPop && !chartPop.hidden) ||
+    !!(imagePop && !imagePop.hidden);
   function repositionPops() {
     if (!popIsOpen() || !popShown || !popAnchor) return;
     if (!popAnchor.isConnected) {
@@ -2551,9 +2855,11 @@
       }
     }
     if (chartPop) chartPop.hidden = true;
+    if (imagePop) imagePop.hidden = true;
     linkBtn?.setAttribute('aria-expanded', 'false');
     tblBtn?.setAttribute('aria-expanded', 'false');
     chartBtn?.setAttribute('aria-expanded', 'false');
+    imageBtn?.setAttribute('aria-expanded', 'false');
     popShown = null;
     popAnchor = null;
   }
@@ -2927,6 +3233,7 @@
     document.documentElement.classList.remove('doc-lock');
     hideTableBar();
     setActiveChart(null);
+    setActiveImage(null);
     openBtn.focus();
   }
   function closeEditor() {
@@ -2980,6 +3287,33 @@
       afterEdit();
       refreshTools();
       commitHistory('block');
+      return;
+    }
+    if (btn === imageBtn) {
+      if (imagePop && !imagePop.hidden) {
+        closePops();
+        sheet.focus();
+        return;
+      }
+      closePops();
+      openImagePop();
+      return;
+    }
+    if (btn.closest('[data-image-crop]')) {
+      openImageCrop();
+      return;
+    }
+    if (btn.closest('[data-image-apply]')) {
+      uploadAndInsertImage();
+      return;
+    }
+    if (btn.closest('[data-image-cancel]')) {
+      closePops();
+      sheet.focus();
+      return;
+    }
+    if (btn.closest('[data-image-del]')) {
+      deleteImage();
       return;
     }
     if (btn === chartBtn) {
@@ -3079,6 +3413,29 @@
   chartDataInput?.addEventListener('input', previewChartEdit);
   chartCaptionInput?.addEventListener('input', previewChartEdit);
   chartDonutInput?.addEventListener('change', previewChartEdit);
+  imageFileInput?.addEventListener('change', () => {
+    const file = imageFileInput.files && imageFileInput.files[0];
+    if (!file) return;
+    const isImage = IMAGE_TYPES.includes(file.type) || /\.(jpe?g|png|webp|avif)$/i.test(file.name);
+    if (!isImage) {
+      showImageMsg('Povolené jsou jen obrázky JPG, PNG, WebP a AVIF.');
+      resetImagePick();
+      return;
+    }
+    if (file.size > IMAGE_MAX_BYTES) {
+      showImageMsg('Obrázek může mít nejvýše 15 MB.');
+      resetImagePick();
+      return;
+    }
+    imageFile = file;
+    imageCrop = null;
+    hideImageMsg();
+    if (imagePickLabel) imagePickLabel.textContent = file.name.length > 26 ? file.name.slice(0, 23) + '…' : file.name;
+    if (imageCropBtn) imageCropBtn.hidden = false;
+    updateImageCropState();
+    openImageCrop();
+  });
+
   chartFileInput?.addEventListener('change', () => {
     const file = chartFileInput.files && chartFileInput.files[0];
     if (!file) return;
@@ -3126,6 +3483,19 @@
     stripZwspDom();
   });
   sheet.addEventListener('click', (e) => {
+    const imageEl = e.target.closest && e.target.closest('.doc-image');
+    if (imageEl && sheet.contains(imageEl)) {
+      if (e.target.closest('figcaption')) {
+        setActiveImage(imageEl);
+        return;
+      }
+      closePops();
+      hideTableBar();
+      setActiveChart(null);
+      setActiveImage(imageEl);
+      return;
+    }
+    if (activeImage) setActiveImage(null);
     const chartEl = e.target.closest && e.target.closest('.doc-chart');
     if (chartEl && sheet.contains(chartEl)) {
       closePops();
@@ -3286,7 +3656,7 @@
     'keydown',
     (e) => {
       if (root.hidden) return;
-      if (e.key === 'Escape' && popIsOpen()) {
+      if (e.key === 'Escape' && popIsOpen() && !document.querySelector('[data-crop-modal]:not([hidden])')) {
         e.preventDefault();
         e.stopPropagation();
         closePops();
@@ -3300,11 +3670,13 @@
     'pointerdown',
     (e) => {
       if (root.hidden || !popIsOpen()) return;
+      if (document.querySelector('[data-crop-modal]:not([hidden])')) return;
       if (
         e.target.closest('.doc-pop') ||
         e.target.closest('[data-doc-link]') ||
         e.target.closest('[data-doc-table]') ||
-        e.target.closest('[data-doc-chart]')
+        e.target.closest('[data-doc-chart]') ||
+        e.target.closest('[data-doc-image]')
       )
         return;
       closePops();
