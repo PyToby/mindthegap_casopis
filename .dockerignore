@@ -1,0 +1,12 @@
+node_modules
+dist
+.env
+.dev.vars
+.astro
+.wrangler
+.freebuff
+.vscode
+.git
+.gitignore
+uploads
+.rostistate
