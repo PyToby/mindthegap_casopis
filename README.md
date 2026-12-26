@@ -1,4 +1,4 @@
-# READ THE GAP
+# MIND THE GAP
 
 One Astro app (SSR) with Supabase PostgreSQL and Drizzle ORM. It builds with the Node standalone adapter (`@astrojs/node`) or with the Cloudflare Workers adapter (`@astrojs/cloudflare`).
 

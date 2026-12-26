@@ -19,7 +19,7 @@ const founderPhotos = import.meta.glob<string>('/src/assets/founders/*.{webp,jpg
 const photoFor = (slug: string) =>
   Object.entries(founderPhotos).find(([file]) => file.replace(/^.*\//, '').replace(/\.[^.]+$/, '') === slug)?.[1] ?? '';
 
-/** Zakladatelé READ THE GAP (ukázková data – jména i projekty jsou smyšlené). */
+/** Zakladatelé MIND THE GAP (ukázková data – jména i projekty jsou smyšlené). */
 type FounderProject = { name: string; href: string; note: string };
 type Founder = {
   name: string;
@@ -38,7 +38,7 @@ const FOUNDERS: Founder[] = [
     slug: 'ondrej-novak',
     short: 'Píše o českých firmách, trzích a penězích, které za nimi stojí. Deset let strávil v byznysové redakci.',
     bio: [
-      'Ondřej dřív psal o velkých českých firmách a jejich vlastnících. Vadilo mu, že čtenář často dostane jen výsledek hospodaření bez toho, aby pochopil, jak k němu firma přišla. READ THE GAP založil, aby každý text vysvětlil souvislosti a přiznal, co neví.',
+      'Ondřej dřív psal o velkých českých firmách a jejich vlastnících. Vadilo mu, že čtenář často dostane jen výsledek hospodaření bez toho, aby pochopil, jak k němu firma přišla. MIND THE GAP založil, aby každý text vysvětlil souvislosti a přiznal, co neví.',
       'V redakci vede rozhovory a hlídá, aby články měly zdroje a čísla seděla. Učí také studenty, jak se ptát na peníze.',
     ],
     projects: [
@@ -54,7 +54,7 @@ const FOUNDERS: Founder[] = [
     slug: 'tereza-dvorakova',
     short: 'Mění čísla v grafy, které dávají smysl. Hlídá data, ankety a metodiku výzkumů.',
     bio: [
-      'Tereza pracovala jako datová analytička v e-commerce. V READ THE GAP staví grafy a tabulky tak, aby čtenář viděl hlavní číslo i to, co za ním chybí.',
+      'Tereza pracovala jako datová analytička v e-commerce. V MIND THE GAP staví grafy a tabulky tak, aby čtenář viděl hlavní číslo i to, co za ním chybí.',
       'Navrhuje měsíční výzkumy a píše jejich metodiku. Když data nevědí odpověď, řekne to jako první.',
     ],
     projects: [
@@ -86,11 +86,11 @@ const FOUNDERS: Founder[] = [
     slug: 'eliska-horakova',
     short: 'Hledá partnerství, která nepokřiví obsah. Stará se o čtenářský klub a členskou podporu.',
     bio: [
-      'Eliška roky prodávala reklamu v médiích a věděla, že inzerent nesmí mluvit do tématu. V READ THE GAP staví příjmy z členské podpory, newsletteru a vzdělávacích projektů.',
-      'Vede Klub RTG a mluví s čtenáři o tom, co jim v novinách chybí.',
+      'Eliška roky prodávala reklamu v médiích a věděla, že inzerent nesmí mluvit do tématu. V MIND THE GAP staví příjmy z členské podpory, newsletteru a vzdělávacích projektů.',
+      'Vede Klub MTG a mluví s čtenáři o tom, co jim v novinách chybí.',
     ],
     projects: [
-      { name: 'Klub RTG', href: 'https://example.com/klub-rtg', note: 'Setkání čtenářů s autory. Jednou měsíčně v Praze a online.' },
+      { name: 'Klub MTG', href: 'https://example.com/klub-mtg', note: 'Setkání čtenářů s autory. Jednou měsíčně v Praze a online.' },
       { name: 'Škola médií', href: 'https://example.com/skola-medii', note: 'Workshopy o médiích a dezinformacích pro střední školy.' },
       { name: 'Ženy v byznysu', href: 'https://example.com/zeny-v-byznysu', note: 'Síť mentorek pro zakladatelky. Podporuje začínající projekty.' },
     ],
@@ -107,7 +107,7 @@ const FOUNDERS: Founder[] = [
     <section class="founders" aria-labelledby="founders-title">
       <div class="founders-head">
         <h2 id="founders-title">Zakladatelé</h2>
-        <p>Čtyři lidé, kteří READ THE GAP založili a každý týden ho skládají dohromady.</p>
+        <p>Čtyři lidé, kteří MIND THE GAP založili a každý týden ho skládají dohromady.</p>
       </div>
       <div class="founders-grid">
         {FOUNDERS.map((f) => (
