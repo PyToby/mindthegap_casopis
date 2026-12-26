@@ -1,6 +1,6 @@
 services:
   app:
-    image: localhost/app:latest
+    image: ghcr.io/pytoby/mindthegap_casopis:latest
     restart: unless-stopped
     ports:
       - "80:4321"
