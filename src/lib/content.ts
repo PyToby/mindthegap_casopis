@@ -109,6 +109,10 @@ export type ArticleFilters = {
   from?: string;
   to?: string;
   limit?: number;
+  /** Diacritic-insensitive full-text filter on title, lead, author and blocks. */
+  search?: string;
+  /** Sections whose name matched a section search. */
+  sectionKeys?: string[];
 };
 
 export async function getArticles(opts: ArticleFilters = {}): Promise<ArticleView[]> {
@@ -134,6 +138,23 @@ export async function getArticles(opts: ArticleFilters = {}): Promise<ArticleVie
     conditions.push(
       sql`(${articles.publishedAt} AT TIME ZONE 'Europe/Prague')::date <= ${opts.to}::date`,
     );
+  }
+  const searchTerm = normalizeText(opts.search ?? '').trim();
+  if (searchTerm) {
+    const norm = (col: unknown) =>
+      sql`translate(lower(coalesce(${col}, '')), 'áčďéěíňóřšťúůýž', 'acdeeinorstuuyz')`;
+    const parts = [
+      sql`strpos(${norm(articles.title)}, ${searchTerm}) > 0`,
+      sql`strpos(${norm(articles.lead)}, ${searchTerm}) > 0`,
+      sql`strpos(${norm(sql`coalesce(${users.username}, ${authors.name})`)}, ${searchTerm}) > 0`,
+    ];
+    if (opts.sectionKeys && opts.sectionKeys.length > 0) {
+      parts.push(inArray(articles.sectionKey, opts.sectionKeys));
+    }
+    parts.push(
+      sql`exists (select 1 from article_blocks ab where ab.article_id = ${articles.id} and strpos(translate(lower(coalesce(ab.text, '')), 'áčďéěíňóřšťúůýž', 'acdeeinorstuuyz'), ${searchTerm}) > 0)`,
+    );
+    conditions.push(sql`(${sql.join(parts, sql` or `)})`);
   }
   const query = db
     .select({

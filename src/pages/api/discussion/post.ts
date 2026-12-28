@@ -21,7 +21,7 @@ export const POST: APIRoute = async ({ request, locals, redirect }) => {
       if (json) return postJson({ error: 'Nejdřív se přihlas.' }, 401);
       return redirect(`/prihlasit/${encodeURIComponent(next)}`);
     }
-    if (!(await rateLimit(rateKey(request, 'discussion', user.id), 10, 60_000))) {
+    if (!(await rateLimit(rateKey(locals.clientIp, 'discussion', user.id), 10, 60_000))) {
       limited = true;
       throw new Error('Příliš mnoho zpráv. Zkus to za chvíli.');
     }

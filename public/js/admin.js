@@ -466,17 +466,20 @@
       .replace(/\{/g, '\\{')
       .replace(/\}/g, '\\}');
   }
+  function isSitePath(t) {
+    return t.startsWith('#') || (t.startsWith('/') && !t.startsWith('//') && !t.startsWith('/\\'));
+  }
   function safeUrl(url) {
     const t = String(url).trim();
     if (/^https?:\/\//i.test(t) || /^mailto:/i.test(t)) return t;
-    if (t.startsWith('/') || t.startsWith('#')) return t;
+    if (isSitePath(t)) return t;
     return '';
   }
   function normalizeUrl(v) {
     const t = String(v || '').trim();
     if (!t || /\s/.test(t)) return '';
     if (/^(https?:|mailto:)/i.test(t)) return t;
-    if (t.startsWith('/') || t.startsWith('#')) return t;
+    if (isSitePath(t)) return t;
     if (/^[^\s]+\.[^\s]+$/.test(t)) return 'https://' + t;
     return '';
   }
@@ -3073,7 +3076,13 @@
         defText.value = data.definition.trim();
         defText.placeholder = '';
       }
-      hideDefMsg();
+      if (data.existing === 'term') {
+        showDefMsg('Pojem už je ve slovníčku, použita existující definice.', true);
+      } else if (data.existing === 'draft') {
+        showDefMsg('Pojem už je v návrhu pojmu, použita existující definice.', true);
+      } else {
+        hideDefMsg();
+      }
     } catch (err) {
       if (id !== defRequestId) return;
       if (defText) defText.placeholder = 'Napiš definici ručně';

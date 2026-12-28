@@ -83,15 +83,24 @@ export async function findValidEmailTokenForEmail(
   return rows[0] ?? null;
 }
 
-/** Find a valid token and delete it so the link works only once. */
+/** Find a valid token and delete it in one statement so the link works only once, even under concurrent requests. */
 export async function consumeEmailToken(
   kind: EmailTokenKind,
   token: string,
 ): Promise<EmailTokenRow | null> {
-  const row = await findEmailToken(kind, token);
-  if (!row) return null;
-  await db.delete(emailTokens).where(eq(emailTokens.id, row.id));
-  return row;
+  const value = token.trim();
+  if (!value) return null;
+  const rows = await db
+    .delete(emailTokens)
+    .where(
+      and(
+        eq(emailTokens.kind, kind),
+        eq(emailTokens.tokenHash, hashToken(value)),
+        gt(emailTokens.expiresAt, new Date()),
+      ),
+    )
+    .returning();
+  return rows[0] ?? null;
 }
 
 /** Remove every token of a kind for an e-mail address (used when sending failed). */

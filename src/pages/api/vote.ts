@@ -2,14 +2,15 @@ import type { APIRoute } from 'astro';
 import { db } from '../../db';
 import { pollVotes } from '../../db/schema';
 import { getCurrentWeekPoll } from '../../lib/content';
-import { field, safeNext, withQuery } from '../../lib/forms';
+import { field, readFormData, safeNext, withQuery } from '../../lib/forms';
 
 export const POST: APIRoute = async ({ request, locals, redirect }) => {
-  const fd = await request.formData();
-  const next = safeNext(field(fd, 'next'), '/anketa');
+  let next = '/anketa';
   const user = locals.user;
-  if (!user) return redirect(withQuery(next, 'error', 'Nejdřív se přihlas.'));
   try {
+    const fd = await readFormData(request, 4 * 1024);
+    next = safeNext(field(fd, 'next'), '/anketa');
+    if (!user) throw new Error('Nejdřív se přihlas.');
     const poll = await getCurrentWeekPoll(user.id);
     if (!poll.isOpen) throw new Error('Hlasování skončilo.');
     if (poll.mine != null) throw new Error('Už jsi hlasoval.');

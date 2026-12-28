@@ -12,10 +12,10 @@ const LOGIN_IP_LIMIT = 20;
 const LOGIN_EMAIL_LIMIT = 8;
 const TOO_MANY = 'Příliš mnoho pokusů. Zkus to za chvíli.';
 
-export const POST: APIRoute = async ({ request, cookies, redirect }) => {
+export const POST: APIRoute = async ({ request, locals, cookies, redirect }) => {
   let nextStep = '';
   let back = '/prihlasit';
-  if (!(await rateLimit(rateKey(request, 'login-ip'), LOGIN_IP_LIMIT, LOGIN_WINDOW_MS))) {
+  if (!(await rateLimit(rateKey(locals.clientIp, 'login-ip'), LOGIN_IP_LIMIT, LOGIN_WINDOW_MS))) {
     return redirect(withQuery(back, 'error', TOO_MANY));
   }
   try {
@@ -23,7 +23,7 @@ export const POST: APIRoute = async ({ request, cookies, redirect }) => {
     nextStep = field(fd, 'next');
     back = `/prihlasit${nextStep ? `/${encodeURIComponent(nextStep)}` : ''}`;
     const email = field(fd, 'email').toLowerCase();
-    if (!(await rateLimit(rateKey(request, 'login-email', email), LOGIN_EMAIL_LIMIT, LOGIN_WINDOW_MS))) {
+    if (!(await rateLimit(rateKey(locals.clientIp, 'login-email', email), LOGIN_EMAIL_LIMIT, LOGIN_WINDOW_MS))) {
       throw new Error(TOO_MANY);
     }
     const pass = field(fd, 'pass');

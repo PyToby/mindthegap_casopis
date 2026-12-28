@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, lt, lte, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { db } from '../db';
 import { articles, discussionLikes, discussionMessages, images, users } from '../db/schema';
@@ -189,7 +189,13 @@ export async function createDiscussionMessage(input: {
     await db
       .select({ id: articles.id })
       .from(articles)
-      .where(eq(articles.id, input.articleId))
+      .where(
+        and(
+          eq(articles.id, input.articleId),
+          eq(articles.isDraft, false),
+          lte(articles.publishedAt, new Date()),
+        ),
+      )
       .limit(1)
   )[0];
   if (!article) throw new Error('Článek neexistuje.');

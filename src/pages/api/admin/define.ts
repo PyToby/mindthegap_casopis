@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { DEFINE_MAX_LENGTH, generateDefinitionDetails } from '../../../lib/define';
-import { saveAiTermDraft } from '../../../lib/termDraft';
+import { findExistingTermDefinition, saveAiTermDraft } from '../../../lib/termDraft';
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -23,6 +23,14 @@ export const POST: APIRoute = async ({ request, locals }) => {
     typeof body.context === 'string' ? body.context.replace(/\s+/g, ' ').trim().slice(0, 800) : '';
   if (!term) return json({ error: 'Nejdřív zvýrazni pojem v textu.' }, 400);
   try {
+    const existing = await findExistingTermDefinition(term);
+    if (existing && existing.lead.trim()) {
+      return json({
+        definition: existing.lead.trim().slice(0, DEFINE_MAX_LENGTH),
+        draftCreated: false,
+        existing: existing.source,
+      });
+    }
     const { definition, area, example } = await generateDefinitionDetails(term, context);
     let draftCreated = false;
     try {

@@ -1,7 +1,6 @@
 import { aiChat } from './ai';
 import { ALLOWED_AREAS, cleanText, normalizeArea, parseJsonObject } from './termDraft';
 
-export const DEFINE_MODEL = '@cf/google/gemma-4-26b-a4b-it';
 export const DEFINE_MAX_LENGTH = 400;
 
 export type GeneratedDefinition = {

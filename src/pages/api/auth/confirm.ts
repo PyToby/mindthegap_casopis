@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { count, eq } from 'drizzle-orm';
+import { count, eq, sql } from 'drizzle-orm';
 import { db } from '../../../db';
 import { newsletterSubscribers, users } from '../../../db/schema';
 import { findGrantRole } from '../../../lib/admins';
@@ -29,19 +29,25 @@ export const POST: APIRoute = async ({ request, cookies, redirect }) => {
       await db.select({ id: users.id }).from(users).where(eq(users.email, row.email)).limit(1)
     )[0];
     if (existing) throw new Error('Účet s tímto e-mailem už je potvrzený. Přihlas se.');
-    const total = (await db.select({ n: count() }).from(users))[0]?.n ?? 0;
+    const username = payload.username;
+    const passwordHash = payload.passwordHash;
     const granted = await findGrantRole(row.email);
-    const role = granted ?? (total === 0 ? 'admin' : null);
-    const [created] = await db
-      .insert(users)
-      .values({
-        email: row.email,
-        username: payload.username,
-        passwordHash: payload.passwordHash,
-        isAdmin: role != null,
-        adminRole: role,
-      })
-      .returning({ id: users.id });
+    // Serialize first-user admin promotion so two parallel confirmations cannot both become admin.
+    const [created] = await db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext('mtg-first-admin'))`);
+      const total = (await tx.select({ n: count() }).from(users))[0]?.n ?? 0;
+      const role = granted ?? (total === 0 ? 'admin' : null);
+      return tx
+        .insert(users)
+        .values({
+          email: row.email,
+          username,
+          passwordHash,
+          isAdmin: role != null,
+          adminRole: role,
+        })
+        .returning({ id: users.id });
+    });
     await db
       .insert(newsletterSubscribers)
       .values({ email: row.email, userId: created.id, isActive: false })

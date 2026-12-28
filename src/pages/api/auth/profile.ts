@@ -3,13 +3,13 @@ import { eq, or } from 'drizzle-orm';
 import { db } from '../../../db';
 import { newsletterSubscribers, users } from '../../../db/schema';
 import { cookieSecure } from '../../../lib/auth';
-import { checked, field, withQuery } from '../../../lib/forms';
+import { checked, field, readFormData, withQuery } from '../../../lib/forms';
 
 export const POST: APIRoute = async ({ request, locals, cookies, redirect }) => {
   const user = locals.user;
   if (!user) return redirect('/prihlasit');
-  const fd = await request.formData();
   try {
+    const fd = await readFormData(request, 8 * 1024);
     const username = field(fd, 'username');
     if (username.length < 2 || username.length > 45) throw new Error('Jméno je příliš krátké.');
     await db.update(users).set({ username, updatedAt: new Date() }).where(eq(users.id, user.id));

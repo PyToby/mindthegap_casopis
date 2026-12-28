@@ -29,12 +29,7 @@ export async function pruneRateLimits(): Promise<void> {
   await db.execute(sql`delete from rate_limits where reset_at < now() - interval '1 day'`);
 }
 
-/** Build a key from the client IP address and an optional subject (e.g. e-mail). */
-export function rateKey(request: Request, scope: string, subject = ''): string {
-  const ip =
-    request.headers.get('cf-connecting-ip') ||
-    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-    request.headers.get('x-real-ip') ||
-    'local';
-  return `${scope}:${ip}:${subject}`;
+/** Build a key from the resolved client IP address and an optional subject (e.g. e-mail). */
+export function rateKey(clientIp: string, scope: string, subject = ''): string {
+  return `${scope}:${clientIp || 'local'}:${subject}`;
 }

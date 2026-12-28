@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { field, withQuery } from '../../../lib/forms';
+import { field, readFormData, withQuery } from '../../../lib/forms';
 import { editDraft, publishDraft, rejectDraft } from '../../../lib/adminSave';
 
 export const POST: APIRoute = async ({ request, locals, redirect }) => {
@@ -7,10 +7,10 @@ export const POST: APIRoute = async ({ request, locals, redirect }) => {
   if (!user?.adminRole) {
     return redirect(withQuery('/redakce', 'error', 'Chybí oprávnění.'));
   }
-  const fd = await request.formData();
-  const action = field(fd, 'action');
-  const id = Number(field(fd, 'draftId'));
   try {
+    const fd = await readFormData(request, 20 * 1024 * 1024);
+    const action = field(fd, 'action');
+    const id = Number(field(fd, 'draftId'));
     if (!id) throw new Error('Návrh neexistuje.');
     if (action === 'save') {
       await editDraft(id, fd, { id: user.id, email: user.email, adminRole: user.adminRole });

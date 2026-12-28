@@ -24,7 +24,7 @@ const ACTIVE = 'Odběr newsletteru už je aktivní. Díky!';
 const SUBSCRIBED = 'Odběr newsletteru je aktivní. Díky!';
 
 /** Newsletter signup: saves the address as inactive and sends a confirmation link. */
-export const POST: APIRoute = async ({ request, cookies, redirect, url }) => {
+export const POST: APIRoute = async ({ request, locals, cookies, redirect, url }) => {
   const json = request.headers.get('x-requested-with') === 'fetch';
   const fail = (message: string, status = 400) => {
     if (json) {
@@ -59,10 +59,10 @@ export const POST: APIRoute = async ({ request, cookies, redirect, url }) => {
   const email = field(fd, 'email').toLowerCase();
   if (!isEmail(email)) return fail('Zadej platný e-mail.');
   try {
-    if (!(await rateLimit(rateKey(request, 'newsletter-ip'), IP_LIMIT, WINDOW_MS))) {
+    if (!(await rateLimit(rateKey(locals.clientIp, 'newsletter-ip'), IP_LIMIT, WINDOW_MS))) {
       return fail(TOO_MANY, 429);
     }
-    if (!(await rateLimit(rateKey(request, 'newsletter-email', email), EMAIL_LIMIT, WINDOW_MS))) {
+    if (!(await rateLimit(rateKey(locals.clientIp, 'newsletter-email', email), EMAIL_LIMIT, WINDOW_MS))) {
       return fail(TOO_MANY, 429);
     }
     const existing = (
@@ -73,11 +73,11 @@ export const POST: APIRoute = async ({ request, cookies, redirect, url }) => {
         .limit(1)
     )[0];
     if (existing?.isActive) return done(ACTIVE);
-    // A confirmed account already proved this e-mail address. No confirmation e-mail is needed.
+    // A signed-in owner already proved this e-mail address. No confirmation e-mail is needed.
     const account = (
       await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1)
     )[0];
-    if (account) {
+    if (account && locals.user && locals.user.email.toLowerCase() === email) {
       await db
         .insert(newsletterSubscribers)
         .values({
