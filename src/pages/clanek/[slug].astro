@@ -22,6 +22,12 @@ const tableData = (data: unknown) =>
 const photo =
   article.pic ??
   (article.coverSrc ? { src: article.coverSrc, desc: article.coverDesc, creditUrl: null } : null);
+const safeHref = (url: string | null | undefined): string | undefined => {
+  const t = (url ?? '').trim();
+  if (/^https?:\/\//i.test(t) || /^mailto:/i.test(t)) return t;
+  if (t.startsWith('/') && !t.startsWith('//') && !t.startsWith('/\\')) return t;
+  return undefined;
+};
 ---
 <Base title={article.title} active={article.cat} common={common} user={user}>
   <div class="progress"></div>
@@ -107,12 +113,17 @@ const photo =
       })}
       <div class="sources">
         <strong>Použité zdroje</strong>
-        {article.refs.map((r) => (
-          <a target="_blank" rel="noopener noreferrer" href={r.url}>{r.title} ↗</a>
-        ))}
+        {article.refs.map((r) => {
+          const href = safeHref(r.url);
+          return href ? (
+            <a target="_blank" rel="noopener noreferrer" href={href}>{r.title} ↗</a>
+          ) : (
+            <span>{r.title}</span>
+          );
+        })}
         {article.sourceNote && <span>{article.sourceNote}</span>}
-        {photo?.creditUrl && (
-          <a target="_blank" rel="noopener noreferrer" href={photo.creditUrl}>Fotografie · {photo.desc} ↗</a>
+        {photo?.creditUrl && safeHref(photo.creditUrl) && (
+          <a target="_blank" rel="noopener noreferrer" href={safeHref(photo.creditUrl)}>Fotografie · {photo.desc} ↗</a>
         )}
       </div>
     </div>

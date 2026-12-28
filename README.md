@@ -61,6 +61,8 @@ The first registered user becomes an admin and can open `/redakce`.
 | `COOKIE_SECURE` | Set `false` for local HTTP dev; omit or `true` behind HTTPS in production |
 | `PORT` / `HOST` | Server listen options (default `4321` / `0.0.0.0`) |
 | `DATABASE_POOL_MAX` | Max Postgres pool connections on Node (default `10`) |
+| `TRUST_PROXY_HEADER` | Header set by your verified reverse proxy for the client IP (e.g. `x-forwarded-for`, `x-real-ip`). Leave empty to ignore all forwarded headers and use the connection address. |
+| `TRUST_PROXY_HOPS` | Number of trusted proxy hops in front of the app for `x-forwarded-for` chains (default `1`; takes the rightmost entry, never the leftmost blindly) |
 | `SITE_URL` | Public site address used for links in e-mails, e.g. `https://mindthegap.cz` (needed by `npm run newsletter:send`; web requests fall back to the request origin) |
 | `SMTP_HOST` | SMTP server for outgoing e-mail |
 | `SMTP_PORT` | SMTP port (default `587`; port `465` uses TLS) |
@@ -179,4 +181,4 @@ When an editor generates a definition for a highlighted term (button **Definice*
 
 ## Auto definitions in articles
 
-When an article is saved (new draft, draft edit, direct edit or publish), the server goes through the article body. The first plain mention of each term that is already in the glossary gets a definition: `[term]{definition}`. Readers then see the definition on hover or click. Links, existing definitions, images, tables and charts are left as they are. The change is saved into the article body, so editors can edit or remove the added definitions in the article editor.
+When an article is saved (new draft, draft edit, direct edit or publish), the server goes through the article body. The first plain mention of each term that is already in the glossary gets a definition: `[term]{definition}`. The match also covers common Czech case forms (for example `inflace` matches `inflací`, `inflaci` and `inflacím`). Readers then see the definition on hover or click. Links, existing definitions, images, tables and charts are left as they are. The change is saved into the article body, so editors can edit or remove the added definitions in the article editor.

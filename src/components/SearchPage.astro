@@ -8,22 +8,19 @@ const { initialQuery = '' } = Astro.props as { initialQuery?: string };
 const common = await getCommon();
 const user = Astro.locals.user;
 const q = (Astro.url.searchParams.get('q') ?? initialQuery).trim();
-const nq = normalizeText(q);
+const nq = normalizeText(q).trim();
 const matches = (s: string) => normalizeText(s).includes(nq);
-const allArticles = nq ? await getArticles() : [];
 const allTerms = nq ? await getTermList() : [];
 
 let terms: typeof allTerms = [];
-let list: typeof allArticles = [];
+let list: Awaited<ReturnType<typeof getArticles>> = [];
 let cats: string[] = [];
 if (nq) {
+  cats = common.sections.filter((s) => matches(s.name)).map((s) => s.key);
   terms = allTerms
     .filter((t) => matches([t.title, t.area, t.lead, t.example].join(' ')))
     .sort((a, b) => a.title.localeCompare(b.title, 'cs'));
-  list = allArticles.filter((a) =>
-    matches([a.title, sectionLabel(common.sections, a.cat), a.lead, ...a.blocks.map((b) => b.text)].join(' ')),
-  );
-  cats = common.sections.filter((s) => matches(s.name)).map((s) => s.key);
+  list = await getArticles({ search: q, sectionKeys: cats });
 }
 ---
 <Base title="Vyhledávání" common={common} user={user}>

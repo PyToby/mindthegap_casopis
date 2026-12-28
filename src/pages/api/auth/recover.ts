@@ -23,15 +23,15 @@ const TOO_MANY = 'Příliš mnoho pokusů. Zkus to za chvíli.';
 const SENT_MESSAGE = 'Pokud má e-mail účet, poslali jsme na něj odkaz pro obnovu hesla. Odkaz platí 1 hodinu.';
 
 /** Ask for a password reset link. The link goes to /obnova-hesla and expires in 1 hour. */
-export const POST: APIRoute = async ({ request, redirect, url }) => {
-  if (!(await rateLimit(rateKey(request, 'recover-ip'), RECOVER_IP_LIMIT, RECOVER_WINDOW_MS))) {
+export const POST: APIRoute = async ({ request, locals, redirect, url }) => {
+  if (!(await rateLimit(rateKey(locals.clientIp, 'recover-ip'), RECOVER_IP_LIMIT, RECOVER_WINDOW_MS))) {
     return redirect(withQuery('/obnova', 'error', TOO_MANY));
   }
   try {
     const fd = await readFormData(request, 16 * 1024);
     const email = field(fd, 'email').toLowerCase();
     if (!isEmail(email)) throw new Error('Zadej platný e-mail.');
-    if (!(await rateLimit(rateKey(request, 'recover-email', email), RECOVER_EMAIL_LIMIT, RECOVER_WINDOW_MS))) {
+    if (!(await rateLimit(rateKey(locals.clientIp, 'recover-email', email), RECOVER_EMAIL_LIMIT, RECOVER_WINDOW_MS))) {
       throw new Error(TOO_MANY);
     }
     const user = (await db.select().from(users).where(eq(users.email, email)).limit(1))[0];

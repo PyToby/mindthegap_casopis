@@ -252,10 +252,12 @@ async function applyArticle(payload: DraftPayload) {
   const authorAccount = str(payload, 'authorUserId') ? `u:${str(payload, 'authorUserId')}` : str(payload, 'authorAccount');
   const date = str(payload, 'date');
   const issueNumber = str(payload, 'issue');
-  const bodyText = await applyGlossaryDefinitions(str(payload, 'body'));
+  const bodyText = str(payload, 'body');
   if (!title || title.length > 180) throw new Error('Zadej název článku (max. 180 znaků).');
   if (!lead) throw new Error('Zadej perex.');
   if (!date) throw new Error('Zadej datum a čas vydání.');
+  const publishedAt = pragueLocalToDate(date);
+  if (Number.isNaN(publishedAt.getTime())) throw new Error('Zadej platné datum a čas vydání.');
 
   if (!SECTIONS.some((s) => s.key === cat)) throw new Error('Vyber rubriku.');
 
@@ -286,7 +288,7 @@ async function applyArticle(payload: DraftPayload) {
     sectionKey: cat,
     authorId,
     issueNumber: issueValue,
-    publishedAt: pragueLocalToDate(date),
+    publishedAt,
     isDraft: false,
     coverId,
     sourceNote: str(payload, 'sources') || null,
@@ -331,6 +333,11 @@ async function applyTerm(payload: DraftPayload) {
   const lead = str(payload, 'lead');
   const example = str(payload, 'example');
   if (!title || !date || !area || !lead || !example) throw new Error('Vyplň všechna pole pojmu.');
+  if (title.length > 160) throw new Error('Název pojmu může mít nejvýš 160 znaků.');
+  if (area.length > 80) throw new Error('Oblast může mít nejvýš 80 znaků.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date.slice(0, 10))) {
+    throw new Error('Zadej platné datum pojmu.');
+  }
   const values = {
     title,
     area,
@@ -356,7 +363,16 @@ async function applyPoll(payload: DraftPayload) {
     .map((s) => s.trim())
     .filter(Boolean);
   if (!title) throw new Error('Zadej otázku ankety.');
+  if (title.length > 255) throw new Error('Otázka ankety může mít nejvýš 255 znaků.');
   if (!start || !end) throw new Error('Zadej začátek a konec hlasování.');
+  if (!/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(start) || !/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(end)) {
+    throw new Error('Zadej platný začátek a konec hlasování.');
+  }
+  const startAt = pragueLocalToDate(start);
+  const endAt = pragueLocalToDate(end);
+  if (Number.isNaN(startAt.getTime()) || Number.isNaN(endAt.getTime())) {
+    throw new Error('Zadej platný začátek a konec hlasování.');
+  }
   const week = start.slice(0, 10);
   if (monday(week) !== week) throw new Error('Vyber pondělí. Pro jiný týden vytvoř nový záznam.');
   if (editWeek && editWeek !== week) throw new Error('Vyber pondělí. Pro jiný týden vytvoř nový záznam.');
@@ -378,8 +394,8 @@ async function applyPoll(payload: DraftPayload) {
       .update(polls)
       .set({
         title,
-        startAt: pragueLocalToDate(start),
-        endAt: pragueLocalToDate(end),
+        startAt,
+        endAt,
         isAuto: false,
         updatedAt: new Date(),
       })
@@ -398,8 +414,8 @@ async function applyPoll(payload: DraftPayload) {
       .values({
         weekStart: week,
         title,
-        startAt: pragueLocalToDate(start),
-        endAt: pragueLocalToDate(end),
+        startAt,
+        endAt,
         isAuto: false,
       })
       .returning({ id: polls.id });

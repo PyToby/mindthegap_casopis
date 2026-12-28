@@ -13,7 +13,7 @@ function escapeAttr(s: string): string {
 function safeUrl(url: string): string {
   const t = url.trim();
   if (/^https?:\/\//i.test(t) || /^mailto:/i.test(t)) return t;
-  if (t.startsWith('/') || t.startsWith('#')) return t;
+  if (t.startsWith('#') || (t.startsWith('/') && !t.startsWith('//') && !t.startsWith('/\\'))) return t;
   return '';
 }
 

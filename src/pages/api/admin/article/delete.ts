@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { field, withQuery } from '../../../../lib/forms';
+import { field, readFormData, withQuery } from '../../../../lib/forms';
 import { deleteArticle } from '../../../../lib/adminSave';
 
 export const POST: APIRoute = async ({ request, locals, redirect }) => {
@@ -7,9 +7,9 @@ export const POST: APIRoute = async ({ request, locals, redirect }) => {
   if (!user?.adminRole) {
     return redirect(withQuery('/redakce', 'error', 'Chybí oprávnění.'));
   }
-  const fd = await request.formData();
-  const slug = field(fd, 'slug');
   try {
+    const fd = await readFormData(request, 4 * 1024);
+    const slug = field(fd, 'slug');
     await deleteArticle(slug, { id: user.id, email: user.email, adminRole: user.adminRole });
     return redirect(withQuery('/redakce/draft', 'saved', 'Článek je smazaný.'));
   } catch (err) {

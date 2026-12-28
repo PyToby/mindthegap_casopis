@@ -4,7 +4,7 @@ import { db } from '../../../db';
 import { users } from '../../../db/schema';
 import { hashPassword, verifyPassword } from '../../../lib/auth';
 import { siteOrigin } from '../../../lib/env';
-import { checked, field, isEmail, withQuery } from '../../../lib/forms';
+import { checked, field, isEmail, readFormData, withQuery } from '../../../lib/forms';
 import { sendConfirmEmail } from '../../../lib/mail';
 import { rateKey, rateLimit } from '../../../lib/rateLimit';
 import {
@@ -28,16 +28,17 @@ const TOO_MANY_DAY = 'Příliš mnoho pokusů. Zkus to zítra.';
  */
 export const POST: APIRoute = async ({ request, locals, redirect, url }) => {
   if (locals.user) return redirect('/ucet');
-  const fd = await request.formData();
-  const nextStep = field(fd, 'next');
-  const back = `/registrace${nextStep ? `/${encodeURIComponent(nextStep)}` : ''}`;
+  let back = '/registrace';
   let email = '';
   try {
+    const fd = await readFormData(request, 16 * 1024);
+    const nextStep = field(fd, 'next');
+    back = `/registrace${nextStep ? `/${encodeURIComponent(nextStep)}` : ''}`;
     // Hard limits: 2 requests per hour and 4 per day, for each IP and each e-mail address.
-    if (!(await rateLimit(rateKey(request, 'register-ip-hour'), REGISTER_HOURLY_LIMIT, REGISTER_HOUR_MS))) {
+    if (!(await rateLimit(rateKey(locals.clientIp, 'register-ip-hour'), REGISTER_HOURLY_LIMIT, REGISTER_HOUR_MS))) {
       throw new Error(TOO_MANY_HOUR);
     }
-    if (!(await rateLimit(rateKey(request, 'register-ip-day'), REGISTER_DAILY_LIMIT, REGISTER_DAY_MS))) {
+    if (!(await rateLimit(rateKey(locals.clientIp, 'register-ip-day'), REGISTER_DAILY_LIMIT, REGISTER_DAY_MS))) {
       throw new Error(TOO_MANY_DAY);
     }
     email = field(fd, 'email').toLowerCase();
@@ -54,6 +55,7 @@ export const POST: APIRoute = async ({ request, locals, redirect, url }) => {
     }
     if (username.length < 2 || username.length > 45) throw new Error('Jméno je příliš krátké.');
     if (pass.length < 8) throw new Error('Heslo musí mít aspoň 8 znaků.');
+    if (pass.length > 128) throw new Error('Heslo může mít nejvýš 128 znaků.');
     if (pass !== pass2) throw new Error('Hesla se neshodují.');
     if (!checked(fd, 'consent')) throw new Error('Potvrď souhlas se zpracováním údajů.');
     const existing = (

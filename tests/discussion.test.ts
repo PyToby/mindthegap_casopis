@@ -50,17 +50,19 @@ async function registerUser(username: string) {
   const session = new Session();
   const email = `disc-test-${Date.now()}-${Math.random().toString(36).slice(2, 7)}@example.com`;
   emails.push(email);
-  const res = await session.postForm('/api/auth/register', {
-    email,
-    username,
-    pass: 'TestPass123',
-    pass2: 'TestPass123',
-    consent: 'on',
-  });
-  assert.equal(res.status, 302, 'register should redirect to /ucet');
-  const row = (await db.query('select id from users where email = $1', [email])).rows[0];
+  const password = 'TestPass123';
+  const { hashPassword } = await import('../src/lib/auth');
+  const passwordHash = await hashPassword(password);
+  const row = (
+    await db.query(
+      'insert into users (email, username, password_hash) values ($1, $2, $3) returning id',
+      [email, username, passwordHash],
+    )
+  ).rows[0];
   assert.ok(row, 'test user should exist');
   userIds.push(row.id);
+  const res = await session.postForm('/api/auth/login', { email, pass: password });
+  assert.equal(res.status, 302, 'login should redirect');
   return { session, email, id: row.id as string };
 }
 

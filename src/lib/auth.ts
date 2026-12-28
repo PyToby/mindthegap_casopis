@@ -1,7 +1,7 @@
 import { randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import type { AstroCookies } from 'astro';
-import { and, eq, gt } from 'drizzle-orm';
+import { and, eq, gt, lt } from 'drizzle-orm';
 import { db } from '../db';
 import { newsletterSubscribers, sessions, users } from '../db/schema';
 import { env } from './env';
@@ -49,6 +49,11 @@ export async function createSession(userId: string, cookies: AstroCookies): Prom
   const token = randomBytes(32).toString('hex');
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 86_400_000);
   await db.insert(sessions).values({ token, userId, expiresAt });
+  if (Math.random() < 0.05) {
+    db.delete(sessions)
+      .where(lt(sessions.expiresAt, new Date()))
+      .catch(() => {});
+  }
   cookies.set(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: 'lax',

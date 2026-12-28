@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, ne } from 'drizzle-orm';
 import { db } from '../db';
 import { adminDrafts, terms } from '../db/schema';
 import { aiChat, type AiMessage } from './ai';
@@ -48,6 +48,101 @@ export function normalizeTermTitle(value: string): string {
     .trim();
 }
 
+const WORD_RE = /[\p{L}\p{N}]+/gu;
+const STEM_SUFFIXES = [
+  'iho',
+  'imu',
+  'imi',
+  'eho',
+  'emu',
+  'ych',
+  'ich',
+  'ach',
+  'ech',
+  'emi',
+  'ami',
+  'ymi',
+  'ovi',
+  'em',
+  'im',
+  'um',
+  'am',
+  'ou',
+  'mi',
+  'u',
+  'y',
+  'i',
+  'e',
+  'a',
+  'o',
+];
+
+/** Lowercase a Czech word and remove diacritics (for safer comparisons). */
+export function normalizeCzechWord(value: string): string {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
+/**
+ * Rough Czech stem: strip a common case ending, unify final k/c and h/z, and remove a fleeting e.
+ * Used both for glossary terms and for words in article text, so inflace matches inflací, inflaci, inflacím…
+ */
+export function czechWordStem(value: string): string {
+  let w = normalizeCzechWord(value).replace(/[^a-z0-9]/g, '');
+  if (w.length >= 4) {
+    for (const suffix of STEM_SUFFIXES) {
+      if (w.length - suffix.length >= 3 && w.endsWith(suffix)) {
+        w = w.slice(0, -suffix.length);
+        break;
+      }
+    }
+  }
+  if (w.length >= 4) {
+    const last = w[w.length - 1];
+    const mid = w[w.length - 2];
+    const prev = w[w.length - 3];
+    if (mid === 'e' && /[bcdfghjklmnpqrstvwxz]/.test(prev) && /[bcdfghjklmnpqrstvwxz]/.test(last)) {
+      w = w.slice(0, -2) + last;
+    }
+  }
+  if (w.length >= 3) {
+    if (w.endsWith('c')) w = w.slice(0, -1) + 'k';
+    else if (w.endsWith('z')) w = w.slice(0, -1) + 'h';
+  }
+  return w;
+}
+
+/** Split a phrase into word tokens (letters and numbers). */
+export function splitTermWords(value: string): string[] {
+  return String(value || '').match(WORD_RE) ?? [];
+}
+
+/** True when a glossary word and a text word are the same word or a common Czech case form. */
+export function czechWordMatches(termWord: string, textWord: string): boolean {
+  const a = normalizeCzechWord(termWord);
+  const b = normalizeCzechWord(textWord);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const stem = czechWordStem(termWord);
+  return stem.length >= 3 && stem === czechWordStem(textWord);
+}
+
+/** True when two term titles match word by word, including common Czech case forms. */
+export function czechTermMatches(a: string, b: string): boolean {
+  const ta = splitTermWords(a);
+  const tb = splitTermWords(b);
+  if (!ta.length || ta.length !== tb.length) return false;
+  return ta.every((word, index) => czechWordMatches(word, tb[index]));
+}
+
+function isKnownTitle(title: string, excluded: Set<string>, titles: string[]): boolean {
+  const key = normalizeTermTitle(title);
+  if (!key || excluded.has(key)) return true;
+  return titles.some((existing) => czechTermMatches(existing, title));
+}
+
 export function normalizeArea(value: string): string {
   const n = normalizeTermTitle(value);
   for (const area of ALLOWED_AREAS) {
@@ -78,6 +173,55 @@ export function parseJsonObject(raw: string): Record<string, unknown> | null {
   } catch {
     return null;
   }
+}
+
+export type ExistingTermDefinition = {
+  title: string;
+  area: string;
+  lead: string;
+  example: string;
+  source: 'term' | 'draft';
+};
+
+/** Find a glossary term or pending term draft with the same title (ignoring case, diacritics and punctuation). */
+export async function findExistingTermDefinition(title: string): Promise<ExistingTermDefinition | null> {
+  const key = normalizeTermTitle(title);
+  if (!key) return null;
+  const [termRows, draftRows] = await Promise.all([
+    db
+      .select({ title: terms.title, area: terms.area, lead: terms.lead, example: terms.example })
+      .from(terms),
+    db
+      .select({ payload: adminDrafts.payload })
+      .from(adminDrafts)
+      .where(and(eq(adminDrafts.kind, 'term'), ne(adminDrafts.status, 'rejected'))),
+  ]);
+  for (const row of termRows) {
+    if (czechTermMatches(row.title, title) && cleanText(row.lead, 4000)) {
+      return {
+        title: row.title,
+        area: row.area,
+        lead: row.lead,
+        example: row.example,
+        source: 'term',
+      };
+    }
+  }
+  for (const row of draftRows) {
+    const payload = (row.payload ?? {}) as Record<string, unknown>;
+    const draftTitle = typeof payload.title === 'string' ? payload.title : '';
+    const lead = cleanText(payload.lead, 4000);
+    if (czechTermMatches(draftTitle, title) && lead) {
+      return {
+        title: draftTitle,
+        area: cleanText(payload.area, 80),
+        lead,
+        example: cleanText(payload.example, 2000),
+        source: 'draft',
+      };
+    }
+  }
+  return null;
 }
 
 async function loadExistingTitles(): Promise<{ excluded: Set<string>; titles: string[] }> {
@@ -143,8 +287,8 @@ export async function saveAiTermDraft(
   const area = normalizeArea(input.area ?? '');
   if (!title || !lead) throw new Error('Pojem musí mít název a vysvětlení.');
   const key = normalizeTermTitle(title);
-  const { excluded } = await loadExistingTitles();
-  if (!key || excluded.has(key)) return { id: null, created: false };
+  const { excluded, titles } = await loadExistingTitles();
+  if (!key || isKnownTitle(title, excluded, titles)) return { id: null, created: false };
   if (opts.dryRun) return { id: null, created: true };
   const id = await insertAiTermDraft({ title, area, lead, example });
   return { id, created: true };
@@ -203,7 +347,8 @@ export async function generateTermDraft(opts: { dryRun?: boolean } = {}): Promis
     if (!candidate) continue;
     const key = normalizeTermTitle(candidate.title);
     if (!key) continue;
-    if (excluded.has(key)) {
+    if (isKnownTitle(candidate.title, excluded, titles)) {
+      excluded.add(key);
       titles.push(candidate.title);
       continue;
     }

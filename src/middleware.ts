@@ -1,5 +1,6 @@
 import { defineMiddleware } from 'astro:middleware';
 import { getSessionUser } from './lib/auth';
+import { resolveClientIp } from './lib/clientIp';
 import { withRequestDb } from './db';
 
 function isCrossSite(request: Request): boolean {
@@ -27,6 +28,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     return new Response('Forbidden', { status: 403 });
   }
   if (context.url.pathname.startsWith('/uploads/')) return next();
+  context.locals.clientIp = resolveClientIp(context.request, context.clientAddress);
   return withRequestDb(async () => {
     try {
       context.locals.user = await getSessionUser(context.cookies);

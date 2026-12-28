@@ -1,4 +1,4 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { db } from '../db';
 import { newsletterSubscribers } from '../db/schema';
 import { getArticles, issueNumberForDate, sectionLabel, type ArticleView } from './content';
@@ -69,11 +69,14 @@ export async function activeSubscribers(): Promise<{ email: string; unsubscribeT
     .select({ id: newsletterSubscribers.id })
     .from(newsletterSubscribers)
     .where(and(eq(newsletterSubscribers.isActive, true), isNull(newsletterSubscribers.unsubscribeToken)));
-  for (const row of missing) {
-    await db
-      .update(newsletterSubscribers)
-      .set({ unsubscribeToken: newToken() })
-      .where(eq(newsletterSubscribers.id, row.id));
+  if (missing.length > 0) {
+    const rows = missing.map((row) => ({ id: row.id, token: newToken() }));
+    await db.execute(sql`
+      update newsletter_subscribers as ns
+      set unsubscribe_token = v.token, updated_at = now()
+      from jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) as v(id int, token text)
+      where ns.id = v.id and ns.unsubscribe_token is null
+    `);
   }
   const rows = await db
     .select({

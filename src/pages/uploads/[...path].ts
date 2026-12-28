@@ -8,20 +8,22 @@ const TYPES: Record<string, string> = {
   '.jpeg': 'image/jpeg',
   '.png': 'image/png',
   '.webp': 'image/webp',
-  '.svg': 'image/svg+xml',
+  '.avif': 'image/avif',
 };
 
 export const GET: APIRoute = async ({ params }) => {
   const name = params.path ?? '';
   const file = resolveUpload(name);
   if (!file) return new Response('Not found', { status: 404 });
+  const type = TYPES[path.extname(file).toLowerCase()];
+  if (!type) return new Response('Not found', { status: 404 });
   try {
     const bytes = await readFile(file);
-    const type = TYPES[path.extname(file).toLowerCase()] ?? 'application/octet-stream';
     return new Response(bytes, {
       headers: {
         'Content-Type': type,
-        'Cache-Control': 'public, max-age=86400',
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'public, max-age=2592000, stale-while-revalidate=604800',
       },
     });
   } catch {

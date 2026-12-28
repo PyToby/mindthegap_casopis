@@ -12,9 +12,9 @@ const RESET_IP_LIMIT = 20;
 const TOO_MANY = 'Příliš mnoho pokusů. Zkus to za chvíli.';
 
 /** Set a new password from a reset link. The token works once and expires in 1 hour. */
-export const POST: APIRoute = async ({ request, cookies, redirect }) => {
+export const POST: APIRoute = async ({ request, locals, cookies, redirect }) => {
   let token = '';
-  if (!(await rateLimit(rateKey(request, 'reset-ip'), RESET_IP_LIMIT, RESET_WINDOW_MS))) {
+  if (!(await rateLimit(rateKey(locals.clientIp, 'reset-ip'), RESET_IP_LIMIT, RESET_WINDOW_MS))) {
     return redirect(withQuery('/obnova', 'error', TOO_MANY));
   }
   try {
@@ -23,6 +23,7 @@ export const POST: APIRoute = async ({ request, cookies, redirect }) => {
     const pass = field(fd, 'pass');
     const pass2 = field(fd, 'pass2');
     if (pass.length < 8) throw new Error('Heslo musí mít aspoň 8 znaků.');
+    if (pass.length > 128) throw new Error('Heslo může mít nejvýš 128 znaků.');
     if (pass !== pass2) throw new Error('Hesla se neshodují.');
     const row = await consumeEmailToken('reset', token);
     if (!row) throw new Error('Odkaz je neplatný nebo vypršel.');

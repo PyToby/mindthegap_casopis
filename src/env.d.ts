@@ -10,6 +10,7 @@ declare global {
   namespace App {
     interface Locals {
       user: SessionUser | null;
+      clientIp: string;
     }
   }
 }
