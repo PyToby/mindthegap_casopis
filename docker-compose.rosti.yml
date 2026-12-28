@@ -12,5 +12,13 @@ services:
       UPLOAD_DIR: /app/uploads
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
       DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-10}
+      SMTP_HOST: ${SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT}
+      SMTP_USER_SUPPORT: ${SMTP_USER_SUPPORT}
+      SMTP_PASS_SUPPORT: ${SMTP_PASS_SUPPORT}    
+      SMTP_USER_INFO: ${SMTP_USER_INFO}
+      SMTP_PASS_INFO: ${SMTP_PASS_INFO}   
+      WORKER_API: ${WORKER_API:-}
+      CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID:-}
     volumes:
       - ./uploads:/app/uploads

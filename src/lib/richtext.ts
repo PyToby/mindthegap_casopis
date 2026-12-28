@@ -6,6 +6,10 @@ function escapeHtml(s: string): string {
     .replace(/"/g, '&quot;');
 }
 
+function escapeAttr(s: string): string {
+  return escapeHtml(s).replace(/'/g, '&#39;');
+}
+
 function safeUrl(url: string): string {
   const t = url.trim();
   if (/^https?:\/\//i.test(t) || /^mailto:/i.test(t)) return t;
@@ -43,7 +47,7 @@ function tokenHtml(t: InlineToken): string {
  * Supports **bold**, *italic* (or _italic_), __underline__, [label](url),
  * backslash escapes, and nested formatting produced by the Redakce editor.
  */
-function parseInline(raw: string): string {
+function parseInline(raw: string, termSlugs?: Map<string, string>): string {
   const tokens: InlineToken[] = [];
   let text = '';
   const flush = () => {
@@ -69,8 +73,28 @@ function parseInline(raw: string): string {
           flush();
           const external = /^https?:\/\//i.test(href);
           const attrs = external ? ' target="_blank" rel="noopener noreferrer"' : '';
-          tokens.push({ html: `<a href="${escapeHtml(href)}"${attrs}>${parseInline(m[1])}</a>` });
+          tokens.push({ html: `<a href="${escapeHtml(href)}"${attrs}>${parseInline(m[1], termSlugs)}</a>` });
           i += m[0].length;
+          continue;
+        }
+      }
+      const dm = /^\[((?:\\.|[^\]\\])*)\]\{((?:\\.|[^\\}])*)\}/.exec(raw.slice(i));
+      if (dm) {
+        const def = dm[2].replace(/\\(.)/g, '$1').replace(/\s+/g, ' ').trim();
+        if (def) {
+          flush();
+          const slug = termSlugs?.get(normalizeTermKey(dm[1].replace(/\\(.)/g, '$1').replace(/[*_[\]]/g, '')));
+          const link = slug
+            ? `<a class="term-tip-link" href="/pojem/${escapeAttr(slug)}">Zobrazit celou definici <span aria-hidden="true">→</span></a>`
+            : '';
+          tokens.push({
+            html:
+              `<span class="term-def" data-def="${escapeAttr(def)}" tabindex="0">` +
+              `${parseInline(dm[1], termSlugs)}` +
+              `<span class="term-tip" role="tooltip"><span class="term-tip-text">${escapeHtml(def)}</span>${link}</span>` +
+              '</span>',
+          });
+          i += dm[0].length;
           continue;
         }
       }
@@ -142,6 +166,21 @@ function parseInline(raw: string): string {
   return tokens.map(tokenHtml).join('');
 }
 
-export function renderInline(src: string): string {
-  return parseInline(src);
+/** Key for matching a term name to a glossary page (case, diacritics and punctuation ignored). */
+export function normalizeTermKey(value: string): string {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+export type InlineOptions = {
+  /** Map from normalized term title to the glossary page slug (`/pojem/<slug>`). */
+  termSlugs?: Map<string, string>;
+};
+
+export function renderInline(src: string, opts: InlineOptions = {}): string {
+  return parseInline(src, opts.termSlugs);
 }

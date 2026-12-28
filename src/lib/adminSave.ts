@@ -19,6 +19,7 @@ import { findIssueByNumber } from './content';
 import { SECTIONS } from './staticContent';
 import { monday, pragueLocalToDate } from './dates';
 import { field } from './forms';
+import { applyGlossaryDefinitions } from './glossaryLinks';
 import { parseCropRect, saveUploadedImage } from './uploads';
 
 export const ADMIN_KINDS = ['article', 'term', 'poll'] as const;
@@ -171,7 +172,7 @@ export async function collectPayload(
       authorUserId,
       date: field(fd, 'date'),
       issue: field(fd, 'issue'),
-      body: field(fd, 'body'),
+      body: await applyGlossaryDefinitions(field(fd, 'body')),
       sources: field(fd, 'sources'),
       alt: field(fd, 'alt'),
       coverId,
@@ -251,7 +252,7 @@ async function applyArticle(payload: DraftPayload) {
   const authorAccount = str(payload, 'authorUserId') ? `u:${str(payload, 'authorUserId')}` : str(payload, 'authorAccount');
   const date = str(payload, 'date');
   const issueNumber = str(payload, 'issue');
-  const bodyText = str(payload, 'body');
+  const bodyText = await applyGlossaryDefinitions(str(payload, 'body'));
   if (!title || title.length > 180) throw new Error('Zadej název článku (max. 180 znaků).');
   if (!lead) throw new Error('Zadej perex.');
   if (!date) throw new Error('Zadej datum a čas vydání.');

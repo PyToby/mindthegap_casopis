@@ -1,8 +1,12 @@
 {
   "name": "mindthegap-casopis",
+  "main": "./src/worker.ts",
   "compatibility_date": "2026-12-20",
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
+  // Cron runs in UTC. 06:00 Prague is 04:00 UTC in summer and 05:00 UTC in winter;
+  // src/worker.ts runs only when the Prague hour is 6.
+  "triggers": { "crons": ["0 4 * * *", "0 5 * * *"] },
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",

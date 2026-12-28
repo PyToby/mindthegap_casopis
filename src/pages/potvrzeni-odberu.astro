@@ -1,0 +1,52 @@
+---
+import { eq } from 'drizzle-orm';
+import Base from '../layouts/Base.astro';
+import { db } from '../db';
+import { newsletterSubscribers } from '../db/schema';
+import { getCommon } from '../lib/page';
+import { findEmailToken } from '../lib/tokens';
+
+const common = await getCommon();
+const token = Astro.url.searchParams.get('token') ?? '';
+const errorParam = Astro.url.searchParams.get('error') ?? '';
+// Only check the link here. The token is used up by POST /api/newsletter/confirm after a click.
+const row = await findEmailToken('newsletter_confirm', token);
+const sub = row
+  ? (
+      await db
+        .select({ id: newsletterSubscribers.id })
+        .from(newsletterSubscribers)
+        .where(eq(newsletterSubscribers.email, row.email))
+        .limit(1)
+    )[0]
+  : undefined;
+const valid = Boolean(row && sub);
+const error = !valid
+  ? errorParam ||
+    'Odkaz je neplatný nebo vypršel. Přihlas se k odběru znovu a pošleme ti nový potvrzovací e-mail.'
+  : '';
+const user = Astro.locals.user;
+---
+
+<Base title="Potvrzení odběru" common={common} user={user}>
+  <div class="narrow">
+    <h1>Potvrzení odběru</h1>
+    {valid && row ? (
+      <>
+        <div class="notice">
+          Potvrď odběr newsletteru na adresu <strong>{row.email}</strong>. Nové vydání pak pošleme
+          každé pondělí.
+        </div>
+        <form method="post" action="/api/newsletter/confirm">
+          <input type="hidden" name="token" value={token} />
+          <button class="btn blue" type="submit">Potvrdit odběr</button>
+        </form>
+      </>
+    ) : (
+      <>
+        <div class="notice">{error}</div>
+        <a class="btn blue" href="/#odber">Přihlásit se k odběru</a>
+      </>
+    )}
+  </div>
+</Base>

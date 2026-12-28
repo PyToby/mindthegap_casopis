@@ -601,6 +601,7 @@ const submitLabel = draftMode
                         <p>Každý odstavec na vlastní řádek, ## mezititulek, ! důležitá věta, **tučně**, *kurzíva*, __podtržení__, [text](adresa). Tabulka: řádky | buňka | buňka | a popisek na samostatném řádku Tabulka: Název.</p>
                         <p>Graf: řádek Graf: sloupce | Název grafu a pod ním řádky | Popisek | Hodnota |. Typy: sloupce, pruhy, cara, kolac, donut.</p>
                         <p>Obrázek: řádek Obrázek: /uploads/soubor.webp | Popisek (popisek je nepovinný).</p>
+                        <p>Definice pojmu: [pojem]&#123;vysvětlení&#125; zobrazí vysvětlení po najetí na pojem nebo po kliknutí.</p>
                         <p>Klávesy: Ctrl+B tučně, Ctrl+I kurzíva, Ctrl+U podtržení, Ctrl+K odkaz, Ctrl+\ zruší formátování. Na macOS použij Command místo Ctrl. Enter začne nový odstavec stylem Text bez formátování. Tlačítko B, I nebo U bez zvýraznění přepne další psaní. Ctrl+Z vrátí zpět, Ctrl+Shift+Z nebo Ctrl+Y vrátí vpřed.</p>
                       </details>
                     </div>
@@ -820,7 +821,7 @@ const submitLabel = draftMode
                     <button type="button" class="doc-tool doc-glyph" data-cmd="underline" aria-pressed="false" aria-label="Podtržení" title="Podtržení (Ctrl+U)"><span class="g-u">U</span></button>
                   </div>
                   <span class="doc-sep" aria-hidden="true"></span>
-                  <div class="doc-group" role="group" aria-label="Odkaz, formát, tabulka a graf">
+                  <div class="doc-group" role="group" aria-label="Odkaz, definice, formát, tabulka a graf">
                     <div class="doc-pop-wrap">
                       <button type="button" class="doc-tool" data-doc-link aria-haspopup="dialog" aria-expanded="false" aria-label="Odkaz" title="Vložit odkaz"><Icon name="link" /><span>Odkaz</span></button>
                       <div class="doc-pop link-pop" role="dialog" aria-label="Odkaz" hidden data-linkpop>
@@ -831,6 +832,22 @@ const submitLabel = draftMode
                           <button type="button" class="btn blue doc-pop-btn" data-link-apply>Vložit odkaz</button>
                           <button type="button" class="btn doc-pop-btn" data-link-remove hidden>Odebrat odkaz</button>
                         </div>
+                      </div>
+                    </div>
+                    <div class="doc-pop-wrap">
+                      <button type="button" class="doc-tool" data-doc-def aria-haspopup="dialog" aria-expanded="false" aria-label="Definice pojmu" title="Vygenerovat definici ke zvýrazněnému pojmu"><Icon name="book" /><span>Definice</span><Icon name="chev" /></button>
+                      <div class="doc-pop def-pop" role="dialog" aria-label="Definice pojmu" hidden data-defpop>
+                        <p class="doc-pop-label">Definice pojmu <span class="def-pop-term" data-def-term></span></p>
+                        <label class="doc-pop-label" for="doc-def-text">Vysvětlení pro čtenáře</label>
+                        <textarea id="doc-def-text" class="doc-pop-input" rows="4" maxlength="400" placeholder="Krátké vysvětlení pojmu" data-def-text></textarea>
+                        <p class="doc-pop-msg" data-def-msg hidden></p>
+                        <div class="doc-pop-actions">
+                          <button type="button" class="btn blue doc-pop-btn" data-def-apply hidden>Vložit definici</button>
+                          <button type="button" class="btn doc-pop-btn" data-def-regen hidden>Vygenerovat znovu</button>
+                          <button type="button" class="btn doc-pop-btn" data-def-remove hidden>Odebrat definici</button>
+                          <button type="button" class="btn doc-pop-btn" data-def-cancel>Zrušit</button>
+                        </div>
+                        <p class="doc-pop-hint">Text vygeneruje AI podle zvýrazněného pojmu. Před vložením ho zkontroluj. Z definice se zároveň uloží návrh pojmu do slovníčku. Čtenáři uvidí vysvětlení po najetí na pojem nebo po kliknutí.</p>
                       </div>
                     </div>
                     <button type="button" class="doc-tool" data-cmd="removeFormat" aria-label="Odstranit formátování" title="Odstranit formátování"><Icon name="clear" /></button>

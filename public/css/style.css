@@ -82,6 +82,14 @@ a { transition: color 150ms var(--ease-out); }
 .prose strong{font-weight:800}
 .prose u{text-underline-offset:.16em}
 .prose table{margin:28px 0}
+.term-def{position:relative;text-decoration:underline dotted;text-decoration-thickness:2px;text-underline-offset:.18em;cursor:help}
+.term-def:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+.term-tip{position:absolute;left:50%;bottom:calc(100% + 10px);transform:translateX(calc(-50% + var(--tip-shift,0px))) translateY(4px);width:max-content;max-width:min(290px,calc(100vw - 20px));padding:10px 12px;background:var(--ink);color:var(--paper);border:2px solid var(--ink);box-shadow:4px 4px 0 var(--edge);font:600 .85rem/1.45 var(--sans);letter-spacing:normal;text-transform:none;text-decoration:none;white-space:normal;text-align:left;opacity:0;visibility:hidden;pointer-events:none;transition:opacity 120ms var(--ease-out),transform 120ms var(--ease-out),visibility 120ms;z-index:30}
+.term-tip::before{content:"";position:absolute;left:0;right:0;bottom:-12px;height:12px}
+.term-tip-text{display:block}
+.term-def .term-tip-link{display:inline-flex;align-items:center;gap:4px;margin-top:7px;color:var(--paper);font:800 .68rem/1.2 var(--mono);letter-spacing:.05em;text-transform:uppercase;text-decoration:underline;text-underline-offset:3px}
+.term-def .term-tip-link:hover{opacity:.78}
+.term-def:hover .term-tip,.term-def:focus .term-tip,.term-def:focus-within .term-tip,.term-def:focus-visible .term-tip{opacity:1;visibility:visible;pointer-events:auto;transform:translateX(calc(-50% + var(--tip-shift,0px))) translateY(0)}
 
 /* Newsletter popup */
 .nl-pop{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.58)}
@@ -351,6 +359,7 @@ html.doc-lock,html.doc-lock body{overflow:hidden}
 .doc-sheet u{text-underline-offset:.16em}
 .doc-sheet a{color:var(--blue);text-decoration:underline;text-underline-offset:.16em;cursor:text}
 .doc-sheet em{font-style:italic}
+.doc-sheet .term-def{text-decoration:underline dotted;text-decoration-thickness:2px;text-underline-offset:.18em;cursor:pointer}
 
 .doc-tbl{width:100%;border-collapse:collapse;table-layout:fixed;margin:28px 0 10px;font-size:.95em;line-height:1.5}
 .doc-tbl caption{caption-side:top;text-align:left;padding:0 0 9px;font:600 .72rem/1.45 var(--mono);letter-spacing:.05em;text-transform:uppercase;color:var(--blue);cursor:text}
@@ -369,6 +378,11 @@ html.doc-lock,html.doc-lock body{overflow:hidden}
 .doc-pop-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .doc-pop-btn{min-height:38px;padding:8px 12px;font-size:.7rem;gap:6px}
 .link-pop{width:min(340px,calc(100vw - 24px))}
+.def-pop{width:min(360px,calc(100vw - 24px))}
+.def-pop-term{color:var(--ink);letter-spacing:0;text-transform:none;font-size:.82rem}
+.def-pop .doc-pop-input{min-height:96px;resize:vertical;font:500 .92rem/1.45 var(--sans)}
+.def-pop .doc-pop-msg.is-info{color:var(--blue)}
+.def-pop .doc-pop-label+.doc-pop-label{margin-top:10px}
 
 .tbl-pop{min-width:0;padding:14px}
 .tbl-grid{display:grid;grid-template-columns:repeat(6,22px);gap:4px;margin:8px 0 10px}
@@ -394,6 +408,7 @@ html.doc-lock,html.doc-lock body{overflow:hidden}
   .doc-sep{height:20px;margin:0 1px}
   .doc-tool{min-height:38px;padding:7px 9px;font-size:.69rem;gap:6px}
   .doc-tool.doc-glyph{width:38px}
+  .doc-tool > span:not(.g-b):not(.g-i):not(.g-u){display:none}
   .doc-scroll{padding:14px 10px 72px}
   .doc-sheet{min-height:auto;padding:26px 20px 48px;box-shadow:4px 4px 0 var(--edge);font-size:1rem;line-height:1.68}
   .doc-sheet[data-empty="1"]::before{top:28px;left:22px;right:22px}

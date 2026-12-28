@@ -67,7 +67,25 @@ export const newsletterSubscribers = pgTable('newsletter_subscribers', {
   email: varchar('email', { length: 255 }).notNull().unique(),
   userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
   isActive: boolean('is_active').notNull().default(true),
+  unsubscribeToken: varchar('unsubscribe_token', { length: 64 }).unique(),
   ...timestamps,
+});
+
+/** One-time tokens sent by e-mail (account confirmation, password reset, newsletter confirmation). */
+export const emailTokens = pgTable('email_tokens', {
+  id: serial('id').primaryKey(),
+  kind: varchar('kind', { length: 30 }).notNull(),
+  email: varchar('email', { length: 255 }).notNull(),
+  tokenHash: varchar('token_hash', { length: 64 }).notNull().unique(),
+  payload: jsonb('payload'),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Weekly issues that the newsletter job has already sent. */
+export const newsletterSends = pgTable('newsletter_sends', {
+  issueNumber: integer('issue_number').primaryKey(),
+  sentAt: timestamp('sent_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
 export const images = pgTable('images', {

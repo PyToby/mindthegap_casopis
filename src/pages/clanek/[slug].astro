@@ -3,10 +3,10 @@ import Base from '../../layouts/Base.astro';
 import ArticleTimeline from '../../components/ArticleTimeline.astro';
 import Discussion from '../../components/Discussion.astro';
 import { normalizeChartSpec, renderChartFigure } from '../../lib/chart';
-import { getArticles, sectionLabel } from '../../lib/content';
+import { getArticles, getTermList, sectionLabel } from '../../lib/content';
 import { fmtDate } from '../../lib/dates';
 import { getCommon } from '../../lib/page';
-import { renderInline } from '../../lib/richtext';
+import { normalizeTermKey, renderInline } from '../../lib/richtext';
 
 const common = await getCommon();
 const user = Astro.locals.user;
@@ -14,6 +14,9 @@ const slug = Astro.params.slug ?? '';
 const [article] = await getArticles({ slug });
 if (!article) return Astro.redirect('/404');
 const related = await getArticles({ excludeId: article.id, preferSection: article.cat, limit: 3 });
+const glossary = (await getTermList()).filter((t) => t.date <= common.today);
+const termSlugs = new Map(glossary.map((t) => [normalizeTermKey(t.title), t.slug]));
+const inline = (text: string) => renderInline(text, { termSlugs });
 const tableData = (data: unknown) =>
   data as { caption?: string; header?: boolean; rows?: string[][] } | null;
 const photo =
@@ -51,8 +54,8 @@ const photo =
     )}
     <div class="prose">
       {article.blocks.map((b) => {
-        if (b.kind === 'quote') return <blockquote set:html={renderInline(b.text)} />;
-        if (b.kind === 'heading') return <h2 set:html={renderInline(b.text)} />;
+        if (b.kind === 'quote') return <blockquote set:html={inline(b.text)} />;
+        if (b.kind === 'heading') return <h2 set:html={inline(b.text)} />;
         if (b.kind === 'image') {
           const im = (b.data ?? null) as { src?: string; alt?: string } | null;
           const src = (im?.src ?? '').trim();
@@ -69,7 +72,7 @@ const photo =
                 decoding="async"
                 onerror="this.parentElement.hidden=true"
               />
-              {alt && <figcaption set:html={renderInline(alt)} />}
+              {alt && <figcaption set:html={inline(alt)} />}
             </figure>
           );
         }
@@ -83,15 +86,15 @@ const photo =
           if (!t?.rows) return null;
           return (
             <table>
-              {t.caption && <caption set:html={renderInline(t.caption)} />}
+              {t.caption && <caption set:html={inline(t.caption)} />}
               <tbody>
                 {t.rows.map((row, idx) => (
                   <tr>
                     {row.map((cell) =>
                       t.header && idx === 0 ? (
-                        <th set:html={renderInline(cell)} />
+                        <th set:html={inline(cell)} />
                       ) : (
-                        <td set:html={renderInline(cell)} />
+                        <td set:html={inline(cell)} />
                       ),
                     )}
                   </tr>
@@ -100,7 +103,7 @@ const photo =
             </table>
           );
         }
-        return <p set:html={renderInline(b.text)} />;
+        return <p set:html={inline(b.text)} />;
       })}
       <div class="sources">
         <strong>Použité zdroje</strong>

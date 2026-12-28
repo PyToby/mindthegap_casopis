@@ -1,0 +1,23 @@
+---
+import Base from '../../layouts/Base.astro';
+import { getCommon } from '../../lib/page';
+
+const common = await getCommon();
+const email = Astro.url.searchParams.get('email') ?? '';
+const user = Astro.locals.user;
+---
+
+<Base title="Zkontroluj si e-mail" common={common} user={user}>
+  <div class="narrow">
+    <h1>Zkontroluj si e-mail</h1>
+    <div class="notice">
+      Poslali jsme ti potvrzovací e-mail{email && <> na <strong>{email}</strong></>}. Účet
+      vytvoříme až ve chvíli, kdy klikneš na odkaz v e-mailu. Odkaz platí 1 hodinu.
+    </div>
+    <p>
+      E-mail nedorazil? Zkontroluj složku se spamem nebo počkej chvíli. Po vypršení platnosti
+      odkazu se můžeš zaregistrovat znovu.
+    </p>
+    <a class="btn blue" href="/prihlasit">Přihlásit se</a>
+  </div>
+</Base>

@@ -1,0 +1,42 @@
+---
+import Base from '../layouts/Base.astro';
+import { getCommon } from '../lib/page';
+import { findEmailToken } from '../lib/tokens';
+
+const common = await getCommon();
+const token = Astro.url.searchParams.get('token') ?? '';
+const error = Astro.url.searchParams.get('error') ?? '';
+const user = Astro.locals.user;
+const row = await findEmailToken('reset', token);
+---
+
+<Base title="Nastavit nové heslo" common={common} user={user}>
+  <div class="narrow">
+    <h1>Nastavit nové heslo</h1>
+    {!row ? (
+      <>
+        <div class="notice">Odkaz je neplatný nebo vypršel. Odkaz pro obnovu hesla platí 1 hodinu.</div>
+        <a class="btn blue" href="/obnova">Poslat nový odkaz</a>
+      </>
+    ) : (
+      <>
+        <div class="notice">
+          Zadej nové heslo. Po změně se všechna starší přihlášení odhlásí.
+        </div>
+        {error && <div class="notice">{error}</div>}
+        <form class="form" method="post" action="/api/auth/reset">
+          <input type="hidden" name="token" value={token} />
+          <label>
+            Nové heslo
+            <input name="pass" type="password" required minlength="8" maxlength="128" autocomplete="new-password" />
+          </label>
+          <label>
+            Potvrzení hesla
+            <input name="pass2" type="password" required minlength="8" maxlength="128" autocomplete="new-password" />
+          </label>
+          <button class="btn blue" type="submit">Nastavit nové heslo</button>
+        </form>
+      </>
+    )}
+  </div>
+</Base>

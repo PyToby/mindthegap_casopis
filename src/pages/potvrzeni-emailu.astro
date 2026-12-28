@@ -1,0 +1,41 @@
+---
+import Base from '../layouts/Base.astro';
+import { getCommon } from '../lib/page';
+import { findEmailToken } from '../lib/tokens';
+
+const common = await getCommon();
+const token = Astro.url.searchParams.get('token') ?? '';
+const errorParam = Astro.url.searchParams.get('error') ?? '';
+// Only check the link here. The token is used up by POST /api/auth/confirm after a click.
+const row = await findEmailToken('register', token);
+const error = !row
+  ? errorParam ||
+    'Odkaz je neplatný nebo vypršel. Potvrzovací odkaz platí 1 hodinu. Založ účet znovu a pošleme ti nový e-mail.'
+  : '';
+const user = Astro.locals.user;
+---
+
+<Base title="Potvrzení e-mailu" common={common} user={user}>
+  <div class="narrow">
+    <h1>Potvrzení e-mailu</h1>
+    {row ? (
+      <>
+        <div class="notice">
+          E-mail <strong>{row.email}</strong> ještě není potvrzený. Klikni na tlačítko níže a účet
+          vytvoříme.
+        </div>
+        <form method="post" action="/api/auth/confirm">
+          <input type="hidden" name="token" value={token} />
+          <button class="btn blue" type="submit">Potvrdit e-mail</button>
+        </form>
+      </>
+    ) : (
+      <>
+        <div class="notice">{error}</div>
+        <p>Máš už účet potvrzený?</p>
+        <a class="btn blue" href="/prihlasit">Přihlásit se</a>
+        <a class="btn" href="/registrace">Založit účet znovu</a>
+      </>
+    )}
+  </div>
+</Base>

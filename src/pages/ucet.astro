@@ -8,8 +8,6 @@ import { getCommon } from '../lib/page';
 
 const common = await getCommon();
 const user = Astro.locals.user;
-const recovery = Astro.cookies.get('mtg_recovery')?.value ?? '';
-if (recovery) Astro.cookies.delete('mtg_recovery', { path: '/' });
 const votes = user ? await getUserVotes(user.id) : [];
 const activity = user ? await getUserDiscussionActivity(user.id) : { messages: [], likes: [] };
 const subscribed = user?.subscribed ?? false;
@@ -43,12 +41,6 @@ const lastLike = activity.likes[0];
           <strong>{user.email}</strong>
         </div>
       </header>
-
-      {recovery && (
-        <div class="notice profile-notice">
-          Ulož si jednorázově zobrazený kód pro obnovu hesla. <strong>{recovery}</strong>
-        </div>
-      )}
 
       <div class="staff-layout">
         <details class="staff-side profile-side">
@@ -126,7 +118,7 @@ const lastLike = activity.likes[0];
                   <input type="checkbox" name="subscribe" checked={subscribed} />
                   <span>
                     <strong>Odběr newsletteru</strong>
-                    <small>Zatím bez rozesílky. E-mailem nic neposíláme.</small>
+                    <small>Každé pondělí pošleme nové vydání newsletteru.</small>
                   </span>
                 </label>
                 <div class="compose-actions">

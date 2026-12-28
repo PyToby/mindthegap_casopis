@@ -61,6 +61,13 @@ The first registered user becomes an admin and can open `/redakce`.
 | `COOKIE_SECURE` | Set `false` for local HTTP dev; omit or `true` behind HTTPS in production |
 | `PORT` / `HOST` | Server listen options (default `4321` / `0.0.0.0`) |
 | `DATABASE_POOL_MAX` | Max Postgres pool connections on Node (default `10`) |
+| `SITE_URL` | Public site address used for links in e-mails, e.g. `https://mindthegap.cz` (needed by `npm run newsletter:send`; web requests fall back to the request origin) |
+| `SMTP_HOST` | SMTP server for outgoing e-mail |
+| `SMTP_PORT` | SMTP port (default `587`; port `465` uses TLS) |
+| `SMTP_USER_SUPPORT` / `SMTP_PASS_SUPPORT` | SMTP login for `support@mindthegapcasopis.cz` (account confirmation, password reset) |
+| `SMTP_USER_INFO` / `SMTP_PASS_INFO` | SMTP login for `info@mindthegapcasopis.cz` (newsletter confirmation, weekly newsletter) |
+| `WORKER_API` | Cloudflare API token with Workers AI permission. The editor and the daily glossary draft use it (model `@cf/google/gemma-4-26b-a4b-it`) |
+| `CLOUDFLARE_ACCOUNT_ID` | Optional Cloudflare account ID for Workers AI. Defaults to the project account |
 
 The app reads variables through `getEnv()` from `astro/env/runtime` (see `src/lib/env.ts`). The adapter sets this getter:
 
@@ -117,9 +124,59 @@ Limits on Cloudflare Workers:
 - `npm run db:generate` – generate a migration after a schema change
 - `npm run db:migrate` – apply migrations
 - `npm run db:seed` – import demo content once (idempotent)
+- `npm run term:draft` – generate one AI glossary term as a pending draft (`-- --dry-run` only prints it)
 
 ## Routes
 
 Public pages keep the original Czech URLs: `/`, `/rubrika/<cat>`, `/archiv`, `/clanek/<slug>`, `/hledat`, `/slovnicek`, `/pojem/<slug>`, `/anketa`, `/ankety`, `/vydani/<number>`, `/o-nas`, `/kontakt`, `/soukromi`, `/podminky`.
 Account: `/prihlasit`, `/registrace`, `/obnova`, `/ucet`.
+E-mail links: `/potvrzeni-emailu` (account confirmation, 1 hour), `/obnova-hesla` (new password, 1 hour), `/potvrzeni-odberu` (newsletter confirmation, 24 hours), `/odhlaseni-odberu` (unsubscribe).
 Admin panel: `/redakce/<article|author|term|poll|issue>`.
+
+## E-mail
+
+Templates live in `email-templates/` and are rendered by `src/lib/mail.ts` with nodemailer.
+Registration does not create the user until the confirmation link is opened. Newsletter signup stores the address as inactive until the confirmation link is opened.
+
+Send the weekly newsletter (articles published in the chosen week, default this week):
+
+```bash
+npm run newsletter:send                  # current week
+npm run newsletter:send -- 2026-12-07    # chosen week (Monday date)
+npm run newsletter:send -- --dry-run     # list recipients only
+npm run newsletter:send -- --force       # send again after a successful send
+```
+
+Run it every Monday with cron or a scheduler, for example:
+
+```
+0 8 * * 1 cd /app && SITE_URL=https://mindthegap.cz npm run newsletter:send
+```
+
+Only active subscribers with a confirmed e-mail receive the newsletter. Each e-mail has an unsubscribe link. The command does not send the same issue twice unless you pass `--force`.
+
+## AI glossary draft
+
+Every day at 06:00 Prague time, Workers AI picks one difficult term from economics, technology or AI and saves it as a pending term draft (návrh pojmu) in `/redakce/draft`. An admin can edit it, publish it or delete it. The draft is created by `ai@mindthegapcasopis.cz` and is not published automatically.
+
+The prompt gets the list of all existing terms and term drafts. The code checks the title again (ignoring case, diacritics and punctuation) and asks the model for another term if it is a duplicate. It tries up to 4 times.
+
+- **Cloudflare:** the cron trigger is in `wrangler.jsonc` (`0 4 * * *` and `0 5 * * *` UTC, because 06:00 Prague is 04:00 UTC in summer and 05:00 UTC in winter). `src/worker.ts` runs the job only when the Prague hour is 6. The Worker needs the `WORKER_API` secret.
+- **Node / rosti:** add a daily cron job on the server (server local time, use Europe/Prague):
+
+  ```
+  0 6 * * * cd /app && npm run term:draft
+  ```
+
+To try it by hand:
+
+```bash
+npm run term:draft -- --dry-run   # show the generated term, do not save
+npm run term:draft                # save a new pending draft
+```
+
+When an editor generates a definition for a highlighted term (button **Definice** in the article editor), the app also saves a pending term draft with the definition, area and a practical example. If the term already exists in the glossary or is already a draft, it does not create another draft.
+
+## Auto definitions in articles
+
+When an article is saved (new draft, draft edit, direct edit or publish), the server goes through the article body. The first plain mention of each term that is already in the glossary gets a definition: `[term]{definition}`. Readers then see the definition on hover or click. Links, existing definitions, images, tables and charts are left as they are. The change is saved into the article body, so editors can edit or remove the added definitions in the article editor.

@@ -417,6 +417,14 @@
   const imageCaptionInput = root.querySelector('[data-image-caption]');
   const imageMsg = root.querySelector('[data-image-msg]');
   const imageApplyBtn = root.querySelector('[data-image-apply]');
+  const defPop = root.querySelector('[data-defpop]');
+  const defBtn = root.querySelector('[data-doc-def]');
+  const defTermEl = root.querySelector('[data-def-term]');
+  const defText = root.querySelector('[data-def-text]');
+  const defMsg = root.querySelector('[data-def-msg]');
+  const defApplyBtn = root.querySelector('[data-def-apply]');
+  const defRegenBtn = root.querySelector('[data-def-regen]');
+  const defRemoveBtn = root.querySelector('[data-def-remove]');
   const docScroll = root.querySelector('.doc-scroll');
   if (!sheet) return;
 
@@ -449,6 +457,14 @@
       .replace(/_/g, '\\_')
       .replace(/\[/g, '\\[')
       .replace(/\]/g, '\\]');
+  }
+  function escDef(s) {
+    return String(s)
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/\\/g, '\\\\')
+      .replace(/\{/g, '\\{')
+      .replace(/\}/g, '\\}');
   }
   function safeUrl(url) {
     const t = String(url).trim();
@@ -490,6 +506,18 @@
             flush();
             tokens.push({ html: `<a href="${escHtml(href)}">${mdInline(m[1])}</a>` });
             i += m[0].length;
+            continue;
+          }
+        }
+        const dm = /^\[((?:\\.|[^\]\\])*)\]\{((?:\\.|[^\\}])*)\}/.exec(src.slice(i));
+        if (dm) {
+          const def = dm[2].replace(/\\(.)/g, '$1').replace(/\s+/g, ' ').trim();
+          if (def) {
+            flush();
+            tokens.push({
+              html: `<span class="term-def" data-def="${escAttr(def)}" tabindex="0">${mdInline(dm[1])}</span>`,
+            });
+            i += dm[0].length;
             continue;
           }
         }
@@ -697,6 +725,15 @@
         } else {
           out += label;
         }
+        continue;
+      }
+      if (tag === 'SPAN' && child.classList && child.classList.contains('term-def')) {
+        const def = escDef(child.getAttribute('data-def') || '');
+        const label = inlineMd(child);
+        if (def) {
+          const [lead, core, trail] = splitEdgeWs(label);
+          out += core ? `${lead}[${core}]{${def}}${trail}` : label;
+        } else out += label;
         continue;
       }
       let inner = inlineMd(child);
@@ -1997,12 +2034,12 @@
   function hostTokens(host) {
     const tokens = [];
     let pos = 0;
-    const walk = (node, marks, href) => {
+    const walk = (node, marks, href, def) => {
       for (const child of node.childNodes) {
         if (child.nodeType === 3) {
           const text = child.nodeValue || '';
           if (text) {
-            tokens.push({ text, marks: { ...marks }, href, start: pos, end: pos + text.length });
+            tokens.push({ text, marks: { ...marks }, href, def, start: pos, end: pos + text.length });
             pos += text.length;
           }
           continue;
@@ -2016,10 +2053,14 @@
         const m = marksOf(child);
         let nextHref = href;
         if (tag === 'A') nextHref = child.getAttribute('href') || null;
-        walk(child, { b: marks.b || !!m.b, i: marks.i || !!m.i, u: marks.u || !!m.u }, nextHref);
+        let nextDef = def;
+        if (tag === 'SPAN' && child.classList && child.classList.contains('term-def')) {
+          nextDef = child.getAttribute('data-def') || '';
+        }
+        walk(child, { b: marks.b || !!m.b, i: marks.i || !!m.i, u: marks.u || !!m.u }, nextHref, nextDef);
       }
     };
-    walk(host, { b: false, i: false, u: false }, null);
+    walk(host, { b: false, i: false, u: false }, null, null);
     return { tokens, length: pos };
   }
 
@@ -2075,7 +2116,7 @@
   }
 
   function marksSignature(t) {
-    return `${t.marks.b ? 1 : 0}${t.marks.i ? 1 : 0}${t.marks.u ? 1 : 0}|${t.href || ''}`;
+    return `${t.marks.b ? 1 : 0}${t.marks.i ? 1 : 0}${t.marks.u ? 1 : 0}|${t.href || ''}|${t.def == null ? '' : t.def}`;
   }
   function wrapTokensHtml(inner, t) {
     let out = inner;
@@ -2083,6 +2124,7 @@
     if (t.marks.i) out = `<em>${out}</em>`;
     if (t.marks.b) out = `<strong>${out}</strong>`;
     if (t.href) out = `<a href="${escAttr(t.href)}">${out}</a>`;
+    if (t.def != null) out = `<span class="term-def" data-def="${escAttr(t.def)}">${out}</span>`;
     return out;
   }
   function tokensToHtml(tokens) {
@@ -2129,6 +2171,7 @@
             text: t.text.slice(a - t.start, b - t.start),
             marks: { ...t.marks },
             href: t.href,
+            def: t.def ?? null,
             start: a,
             end: b,
           };
@@ -2228,6 +2271,7 @@
   function marksAtRangePoint(range) {
     const marks = { b: false, i: false, u: false };
     let href = null;
+    let def = null;
     let el = closestEl(range.startContainer);
     while (el && el !== sheet) {
       const m = marksOf(el);
@@ -2235,9 +2279,12 @@
       if (m.i) marks.i = true;
       if (m.u) marks.u = true;
       if (el.tagName === 'A' && href === null) href = el.getAttribute('href');
+      if (el.classList && el.classList.contains('term-def') && def === null) {
+        def = el.getAttribute('data-def') || '';
+      }
       el = el.parentElement;
     }
-    return { marks, href };
+    return { marks, href, def };
   }
 
   function hostTokenList(host) {
@@ -2251,7 +2298,7 @@
       }
       const text = stripZw(t.text);
       if (!text) continue;
-      tokens.push({ text, marks: { ...t.marks }, href: t.href || null, start: pos, end: pos + text.length });
+      tokens.push({ text, marks: { ...t.marks }, href: t.href || null, def: t.def ?? null, start: pos, end: pos + text.length });
       pos += text.length;
     }
     return tokens;
@@ -2259,7 +2306,7 @@
 
   /* Put a zero-width caret anchor with the wanted marks into the host, so native typing
      (including diacritics and IME) continues with those marks until the user toggles again. */
-  function setCaretTypingFormat(range, marks, href) {
+  function setCaretTypingFormat(range, marks, href, def = null) {
     const ch = caretHost(range);
     if (!ch) return false;
     const host = ch.host;
@@ -2281,7 +2328,7 @@
         after.push({ ...t, text: t.text.slice(o - t.start), start: o });
       }
     }
-    const anchor = { text: ZWSP, marks: { ...marks }, href: href || null, start: o, end: o + 1 };
+    const anchor = { text: ZWSP, marks: { ...marks }, href: href || null, def: def ?? null, start: o, end: o + 1 };
     host.innerHTML = tokensToHtml([...before, anchor, ...after]);
     const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
     let n;
@@ -2605,7 +2652,7 @@
       if (!ch) return;
       const cur = marksAtRangePoint(range);
       const next = { ...cur.marks, [key]: !cur.marks[key] };
-      if (setCaretTypingFormat(range, next, cur.href)) {
+      if (setCaretTypingFormat(range, next, cur.href, cur.def)) {
         refreshTools();
         historyState.typing = null;
       }
@@ -2667,6 +2714,7 @@
       t.marks.i = false;
       t.marks.u = false;
       t.href = null;
+      t.def = null;
     });
     afterEdit();
     refreshTools();
@@ -2790,6 +2838,8 @@
     });
     const a = el?.closest('a');
     linkBtn?.classList.toggle('is-on', !!(a && sheet.contains(a)));
+    const defEl = el?.closest('.term-def');
+    defBtn?.classList.toggle('is-on', !!(defEl && sheet.contains(defEl)));
     if (inTable) {
       if (activeChart) setActiveChart(null);
       if (cell && table.contains(cell)) lastCell = cell;
@@ -2825,7 +2875,8 @@
     !!(linkPop && !linkPop.hidden) ||
     !!(tblPop && !tblPop.hidden) ||
     !!(chartPop && !chartPop.hidden) ||
-    !!(imagePop && !imagePop.hidden);
+    !!(imagePop && !imagePop.hidden) ||
+    !!(defPop && !defPop.hidden);
   function repositionPops() {
     if (!popIsOpen() || !popShown || !popAnchor) return;
     if (!popAnchor.isConnected) {
@@ -2842,6 +2893,15 @@
     placePop(popShown, popAnchor);
   }
   function closePops() {
+    if (defPop && !defPop.hidden) {
+      defRequestId++;
+      defBusy = false;
+      defEditing = null;
+      defRange = null;
+      if (defText) defText.disabled = false;
+      if (defBtn) defBtn.setAttribute('aria-expanded', 'false');
+    }
+    if (defPop) defPop.hidden = true;
     if (linkPop) linkPop.hidden = true;
     if (tblPop) tblPop.hidden = true;
     if (chartPop && !chartPop.hidden) {
@@ -2948,6 +3008,218 @@
       } catch {}
     }
     finishLink();
+  }
+
+  /* ---- term definitions (hover explanations in the article) ---- */
+  let defEditing = null;
+  let defRange = null;
+  let defTermText = '';
+  let defContext = '';
+  let defBusy = false;
+  let defRequestId = 0;
+
+  function showDefMsg(text, info = false) {
+    if (!defMsg) return;
+    defMsg.textContent = text;
+    defMsg.hidden = !text;
+    defMsg.classList.toggle('is-info', !!info && !!text);
+  }
+  function hideDefMsg() {
+    showDefMsg('');
+  }
+  function blockContextFor(el) {
+    const block = el && el.closest ? el.closest('p, h2, h3, h4, blockquote, td, th, caption') : null;
+    const host = block && sheet.contains(block) ? block : sheet;
+    return (host.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 700);
+  }
+  function restoreDefRange() {
+    if (!defRange || !sheet.contains(defRange.startContainer)) return false;
+    sheet.focus();
+    focusRange(defRange.cloneRange());
+    return true;
+  }
+  function finishDef() {
+    closePops();
+    sheet.focus();
+    afterEdit();
+    refreshTools();
+    commitHistory('def');
+  }
+  async function requestDefinition() {
+    if (!defTermText || defBusy) return;
+    const id = ++defRequestId;
+    defBusy = true;
+    if (defApplyBtn) defApplyBtn.disabled = true;
+    if (defRegenBtn) defRegenBtn.disabled = true;
+    if (defText) {
+      defText.disabled = true;
+      defText.value = '';
+      defText.placeholder = 'Generuji definici…';
+    }
+    showDefMsg('Generuji definici…', true);
+    try {
+      const res = await fetch('/api/admin/define', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ term: defTermText, context: defContext }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (id !== defRequestId) return;
+      if (!res.ok || !data || typeof data.definition !== 'string' || !data.definition.trim()) {
+        throw new Error((data && data.error) || 'Definici se nepodařilo vygenerovat.');
+      }
+      if (defText) {
+        defText.value = data.definition.trim();
+        defText.placeholder = '';
+      }
+      hideDefMsg();
+    } catch (err) {
+      if (id !== defRequestId) return;
+      if (defText) defText.placeholder = 'Napiš definici ručně';
+      showDefMsg(err instanceof Error ? err.message : 'Definici se nepodařilo vygenerovat.');
+    } finally {
+      if (id === defRequestId) {
+        defBusy = false;
+        if (defText) defText.disabled = false;
+        if (defApplyBtn) defApplyBtn.disabled = !defTermText;
+        if (defRegenBtn) defRegenBtn.disabled = false;
+        if (!matchMedia('(pointer: coarse)').matches && defText && defText.value) {
+          defText.focus();
+          defText.select();
+        }
+      }
+    }
+  }
+  function openDefPop(spanEl) {
+    if (!defPop) return;
+    closePops();
+    let existing = null;
+    if (spanEl && spanEl.isConnected && sheet.contains(spanEl)) {
+      existing = spanEl;
+    } else {
+      const cur = currentRange();
+      const el = cur ? closestEl(cur.startContainer) : null;
+      const hit = el && el.closest ? el.closest('.term-def') : null;
+      if (hit && sheet.contains(hit)) existing = hit;
+    }
+    if (existing) {
+      const r = document.createRange();
+      r.selectNodeContents(existing);
+      focusRange(r);
+      lastRange = r.cloneRange();
+      defEditing = existing;
+      defRange = r.cloneRange();
+      defTermText = (existing.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 140);
+      defContext = blockContextFor(existing);
+      if (defTermEl) defTermEl.textContent = defTermText || '—';
+      if (defText) {
+        defText.disabled = false;
+        defText.placeholder = 'Krátké vysvětlení pojmu';
+        defText.value = existing.getAttribute('data-def') || '';
+      }
+      if (defApplyBtn) {
+        defApplyBtn.hidden = false;
+        defApplyBtn.disabled = false;
+        defApplyBtn.textContent = 'Uložit definici';
+      }
+      if (defRemoveBtn) defRemoveBtn.hidden = false;
+      if (defRegenBtn) defRegenBtn.hidden = false;
+      hideDefMsg();
+      placePop(defPop, defBtn);
+      defBtn?.setAttribute('aria-expanded', 'true');
+      if (!matchMedia('(pointer: coarse)').matches) {
+        defText?.focus();
+        defText?.select();
+      }
+      return;
+    }
+    const cur = currentRange();
+    const selected = cur && !cur.collapsed ? cur.toString().replace(/\s+/g, ' ').trim().slice(0, 140) : '';
+    defEditing = null;
+    defRange = cur && !cur.collapsed ? cur.cloneRange() : null;
+    defTermText = selected;
+    defContext = selected && cur ? blockContextFor(closestEl(cur.startContainer)) : '';
+    if (defTermEl) defTermEl.textContent = selected || '—';
+    if (defText) {
+      defText.disabled = false;
+      defText.placeholder = 'Krátké vysvětlení pojmu';
+      defText.value = '';
+    }
+    if (defRemoveBtn) defRemoveBtn.hidden = true;
+    if (defRegenBtn) defRegenBtn.hidden = true;
+    placePop(defPop, defBtn);
+    defBtn?.setAttribute('aria-expanded', 'true');
+    if (!selected) {
+      if (defApplyBtn) {
+        defApplyBtn.hidden = true;
+        defApplyBtn.disabled = true;
+      }
+      showDefMsg('Nejdřív v textu zvýrazni pojem, ke kterému chceš definici.');
+      return;
+    }
+    if (defApplyBtn) {
+      defApplyBtn.hidden = false;
+      defApplyBtn.disabled = true;
+      defApplyBtn.textContent = 'Vložit definici';
+    }
+    hideDefMsg();
+    requestDefinition();
+  }
+  function applyDefFromPop() {
+    if (defBusy || !defTermText) return;
+    const def = (defText?.value || '').replace(/\s+/g, ' ').trim().slice(0, 400);
+    if (!def) {
+      showDefMsg('Napiš definici, nebo ji nech vygenerovat.');
+      defText?.focus();
+      return;
+    }
+    if (defEditing && defEditing.isConnected) {
+      defEditing.setAttribute('data-def', def);
+      finishDef();
+      return;
+    }
+    if (!restoreDefRange()) {
+      showDefMsg('Zvýraznění pojmu vypršelo. Zavři okno a zvýrazni pojem znovu.');
+      return;
+    }
+    if (sheet.textContent.includes(ZWSP)) stripZwspDom();
+    const range = currentRange();
+    if (!range || range.collapsed) {
+      showDefMsg('Zvýraznění pojmu vypršelo. Zavři okno a zvýrazni pojem znovu.');
+      return;
+    }
+    const segments = selectionSegments(range);
+    if (!segments.length) return;
+    transformSegments(segments, (t, selected) => {
+      if (selected) t.def = def;
+    });
+    finishDef();
+  }
+  function removeDefFromPop() {
+    if (defBusy) return;
+    if (defEditing && defEditing.isConnected) {
+      const r = document.createRange();
+      r.selectNodeContents(defEditing);
+      focusRange(r);
+      lastRange = r.cloneRange();
+    } else if (!restoreDefRange()) {
+      closePops();
+      sheet.focus();
+      return;
+    }
+    if (sheet.textContent.includes(ZWSP)) stripZwspDom();
+    const range = currentRange();
+    if (!range || range.collapsed) {
+      closePops();
+      sheet.focus();
+      return;
+    }
+    const segments = selectionSegments(range);
+    transformSegments(segments, (t, selected) => {
+      if (selected) t.def = null;
+    });
+    finishDef();
   }
 
   /* ---- visual tables ---- */
@@ -3359,6 +3631,33 @@
       deleteChart();
       return;
     }
+    if (btn === defBtn) {
+      if (defPop && !defPop.hidden) {
+        closePops();
+        sheet.focus();
+        return;
+      }
+      closePops();
+      openDefPop();
+      return;
+    }
+    if (btn.closest('[data-def-apply]')) {
+      applyDefFromPop();
+      return;
+    }
+    if (btn.closest('[data-def-regen]')) {
+      requestDefinition();
+      return;
+    }
+    if (btn.closest('[data-def-remove]')) {
+      removeDefFromPop();
+      return;
+    }
+    if (btn.closest('[data-def-cancel]')) {
+      closePops();
+      sheet.focus();
+      return;
+    }
     if (btn === linkBtn) {
       if (linkPop && !linkPop.hidden) {
         closePops();
@@ -3504,6 +3803,17 @@
       return;
     }
     if (activeChart) setActiveChart(null);
+    const defEl = e.target.closest && e.target.closest('.term-def');
+    if (defEl && sheet.contains(defEl)) {
+      e.preventDefault();
+      const r = document.createRange();
+      r.selectNodeContents(defEl);
+      focusRange(r);
+      lastRange = r.cloneRange();
+      closePops();
+      openDefPop(defEl);
+      return;
+    }
     const a = e.target.closest && e.target.closest('a');
     if (!a || !sheet.contains(a)) return;
     e.preventDefault();
@@ -3674,6 +3984,7 @@
       if (
         e.target.closest('.doc-pop') ||
         e.target.closest('[data-doc-link]') ||
+        e.target.closest('[data-doc-def]') ||
         e.target.closest('[data-doc-table]') ||
         e.target.closest('[data-doc-chart]') ||
         e.target.closest('[data-doc-image]')

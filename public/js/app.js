@@ -281,7 +281,9 @@ document.addEventListener('click', async (e) => {
 
 document.addEventListener('submit', async (e) => {
   const form = e.target;
-  if (!(form instanceof HTMLFormElement) || form.action.indexOf('/api/newsletter') === -1) return;
+  if (!(form instanceof HTMLFormElement)) return;
+  // Only the subscribe form. Confirm and unsubscribe forms are plain POST forms.
+  if (new URL(form.action, location.href).pathname !== '/api/newsletter') return;
   e.preventDefault();
   try {
     const res = await fetch(form.action, {
@@ -296,7 +298,7 @@ document.addEventListener('submit', async (e) => {
     }
     closePop();
     form.reset();
-    notify('Zájem o odběr uložen. Rozesílka zatím není aktivní.');
+    notify(data.message || 'Poslali jsme ti potvrzovací e-mail. Otevři odkaz v něm a potvrď odběr.');
   } catch {
     notify('Odběr se nepodařilo uložit.', 'error');
   }
@@ -385,6 +387,51 @@ document.addEventListener('click', async (e) => {
     delete olderLink.dataset.loading;
     olderLink.removeAttribute('aria-busy');
   }
+});
+
+/* Keep term definition tooltips inside the viewport (mostly on narrow screens). */
+function positionTermTip(def) {
+  const tip = def && def.querySelector('.term-tip');
+  if (!tip) return;
+  const pad = 10;
+  const vw = document.documentElement.clientWidth || window.innerWidth || 0;
+  if (!vw) return;
+  const prev = tip.style.transition;
+  tip.style.transition = 'none';
+  tip.style.setProperty('--tip-shift', '0px');
+  const rect = tip.getBoundingClientRect();
+  let shift = 0;
+  if (rect.width) {
+    if (rect.left < pad) shift = pad - rect.left;
+    else if (rect.right > vw - pad) shift = vw - pad - rect.right;
+  }
+  tip.style.setProperty('--tip-shift', `${Math.round(shift)}px`);
+  void tip.offsetWidth;
+  tip.style.transition = prev;
+}
+document.addEventListener('pointerover', (e) => {
+  const def = e.target.closest && e.target.closest('.term-def');
+  if (!def || (e.relatedTarget && def.contains(e.relatedTarget))) return;
+  positionTermTip(def);
+});
+document.addEventListener('focusin', (e) => {
+  const def = e.target.closest && e.target.closest('.term-def');
+  if (def) positionTermTip(def);
+});
+document.addEventListener('click', (e) => {
+  const def = e.target.closest && e.target.closest('.term-def');
+  if (!def || (e.target.closest && e.target.closest('.term-tip-link'))) return;
+  if (document.activeElement !== def && !def.contains(document.activeElement)) {
+    try {
+      def.focus({ preventScroll: true });
+    } catch {
+      def.focus();
+    }
+  }
+  positionTermTip(def);
+});
+window.addEventListener('resize', () => {
+  document.querySelectorAll('.term-def:focus-within').forEach(positionTermTip);
 });
 
 place();

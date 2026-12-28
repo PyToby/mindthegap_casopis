@@ -45,10 +45,6 @@ export type SessionUser = {
 
 export { type AdminRole };
 
-export function newRecoveryCode(): string {
-  return randomBytes(18).toString('base64url');
-}
-
 export async function createSession(userId: string, cookies: AstroCookies): Promise<void> {
   const token = randomBytes(32).toString('hex');
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 86_400_000);

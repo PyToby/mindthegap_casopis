@@ -153,6 +153,30 @@ export async function withRequestDb(fn: () => Promise<Response>): Promise<Respon
   });
 }
 
+/**
+ * Run a background job with a database connection.
+ * Node uses the shared pool. Cloudflare opens one pg Client for the job and closes it after.
+ */
+export async function runWithDb<T>(fn: () => Promise<T>): Promise<T> {
+  if (!IS_CLOUDFLARE) return fn();
+  const client = new pg.Client({ connectionString: await workerDbUrl() });
+  try {
+    await client.connect();
+  } catch (err) {
+    await client.end().catch(() => {});
+    const reason = err instanceof Error ? err.message : String(err);
+    throw new Error(
+      `Připojení k databázi selhalo. Zkontroluj Hyperdrive binding HYPERDRIVE nebo tajný klíč DATABASE_URL ve Workeru (${reason}).`,
+      { cause: err },
+    );
+  }
+  try {
+    return await requestDb.run(drizzle(client, { schema }), fn);
+  } finally {
+    await client.end().catch(() => {});
+  }
+}
+
 /** Close the Node pool (used by scripts such as db:seed and setAdmins). */
 export async function closeDb(): Promise<void> {
   const pool = globalForDb.__mtgPool;

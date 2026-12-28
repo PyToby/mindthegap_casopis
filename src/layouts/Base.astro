@@ -17,7 +17,7 @@ const label = (k: string) => sectionMap[k]?.name ?? 'MĚSÍČNÍ SPECIALITA';
 const searchParams = Astro.url.searchParams;
 const errorMsg = searchParams.get('error');
 const savedMsg = searchParams.get('saved');
-const okMsg = searchParams.get('newsletter') === 'ok' ? 'Zájem o odběr uložen. Rozesílka zatím není aktivní.' : searchParams.get('ok');
+const okMsg = searchParams.get('ok');
 const toast = errorMsg || savedMsg || okMsg || '';
 const toastKind = toast ? (errorMsg ? 'error' : 'success') : '';
 const grid = issues.slice(-52);
@@ -103,7 +103,7 @@ const loginText = user ? 'Můj účet' : 'Přihlásit se';
                 <button class="btn blue" type="submit">Odebírat →</button>
               </form>
             )}
-            <small class="nl-beta">Beta ukládá zájem o odběr. E-maily zatím nerozesíláme.</small>
+            <small class="nl-beta">Nové vydání každé pondělí. Odběr můžeš kdykoli zrušit.</small>
             <div class="squares">
               {Array.from({ length: 52 }).map((_, i) =>
                 i < grid.length ? (
@@ -145,7 +145,7 @@ const loginText = user ? 'Můj účet' : 'Přihlásit se';
             <input required type="email" name="email" aria-label="E-mail pro odběr" placeholder="Tvůj e-mail" maxlength="180" />
             <button class="btn blue" type="submit">Odebírat →</button>
           </form>
-          <small>Beta ukládá zájem o odběr. E-maily zatím nerozesíláme.</small>
+          <small>Nové vydání každé pondělí. Odběr můžeš kdykoli zrušit.</small>
         </div>
       </div>
     )}

@@ -18,3 +18,9 @@ export const IS_CLOUDFLARE =
 export function env(name: string): string | undefined {
   return getEnv(name) ?? process.env[name];
 }
+
+/** Public site origin for links in e-mails. Uses SITE_URL, then the given request origin. */
+export function siteOrigin(fallback: string): string {
+  const configured = env('SITE_URL')?.trim();
+  return (configured || fallback).replace(/\/+$/, '');
+}

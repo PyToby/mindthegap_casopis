@@ -2,61 +2,57 @@ import type { APIRoute } from 'astro';
 import { eq } from 'drizzle-orm';
 import { db } from '../../../db';
 import { users } from '../../../db/schema';
-import {
-  cookieSecure,
-  createSession,
-  deleteUserSessions,
-  hashPassword,
-  newRecoveryCode,
-  verifyPassword,
-} from '../../../lib/auth';
+import { siteOrigin } from '../../../lib/env';
 import { field, isEmail, readFormData, withQuery } from '../../../lib/forms';
+import { sendResetPasswordEmail } from '../../../lib/mail';
 import { rateKey, rateLimit } from '../../../lib/rateLimit';
+import {
+  createEmailToken,
+  deleteEmailTokens,
+  findValidEmailTokenForEmail,
+  RESET_TTL_MS,
+} from '../../../lib/tokens';
+
+/** Repeated reset requests in this window reuse the link that was already sent. */
+const RESET_RESEND_COOLDOWN_MS = 60_000;
 
 const RECOVER_WINDOW_MS = 15 * 60_000;
 const RECOVER_IP_LIMIT = 15;
 const RECOVER_EMAIL_LIMIT = 5;
 const TOO_MANY = 'Příliš mnoho pokusů. Zkus to za chvíli.';
+const SENT_MESSAGE = 'Pokud má e-mail účet, poslali jsme na něj odkaz pro obnovu hesla. Odkaz platí 1 hodinu.';
 
-export const POST: APIRoute = async ({ request, cookies, redirect }) => {
+/** Ask for a password reset link. The link goes to /obnova-hesla and expires in 1 hour. */
+export const POST: APIRoute = async ({ request, redirect, url }) => {
   if (!(await rateLimit(rateKey(request, 'recover-ip'), RECOVER_IP_LIMIT, RECOVER_WINDOW_MS))) {
     return redirect(withQuery('/obnova', 'error', TOO_MANY));
   }
   try {
     const fd = await readFormData(request, 16 * 1024);
     const email = field(fd, 'email').toLowerCase();
-    const code = field(fd, 'code');
-    const pass = field(fd, 'pass');
-    const pass2 = field(fd, 'pass2');
     if (!isEmail(email)) throw new Error('Zadej platný e-mail.');
     if (!(await rateLimit(rateKey(request, 'recover-email', email), RECOVER_EMAIL_LIMIT, RECOVER_WINDOW_MS))) {
       throw new Error(TOO_MANY);
     }
-    if (pass.length < 8) throw new Error('Heslo musí mít aspoň 8 znaků.');
-    if (pass !== pass2) throw new Error('Hesla se neshodují.');
     const user = (await db.select().from(users).where(eq(users.email, email)).limit(1))[0];
-    if (!user || !user.recoveryCodeHash || !(await verifyPassword(code, user.recoveryCodeHash))) {
-      throw new Error('Neplatný e-mail nebo kód.');
+    if (user) {
+      const pending = await findValidEmailTokenForEmail('reset', email);
+      const recentlySent =
+        pending != null && Date.now() - pending.createdAt.getTime() < RESET_RESEND_COOLDOWN_MS;
+      if (!recentlySent) {
+        const origin = siteOrigin(url.origin);
+        const token = await createEmailToken('reset', email, RESET_TTL_MS);
+        const resetUrl = `${origin}/obnova-hesla?token=${encodeURIComponent(token)}`;
+        try {
+          await sendResetPasswordEmail({ to: email, name: user.username, resetUrl, siteUrl: origin });
+        } catch (err) {
+          await deleteEmailTokens('reset', email);
+          console.error('E-mail pro obnovu hesla se nepodařilo odeslat:', err);
+          throw new Error('E-mail se nepodařilo odeslat. Zkus to za chvíli.');
+        }
+      }
     }
-    const recoveryCode = newRecoveryCode();
-    await db
-      .update(users)
-      .set({
-        passwordHash: await hashPassword(pass),
-        recoveryCodeHash: await hashPassword(recoveryCode),
-        updatedAt: new Date(),
-      })
-      .where(eq(users.id, user.id));
-    await deleteUserSessions(user.id);
-    await createSession(user.id, cookies);
-    cookies.set('mtg_recovery', recoveryCode, {
-      httpOnly: true,
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 120,
-      secure: cookieSecure(),
-    });
-    return redirect('/ucet');
+    return redirect(withQuery('/obnova', 'ok', SENT_MESSAGE));
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Obnova hesla se nepodařila.';
     return redirect(withQuery('/obnova', 'error', message));

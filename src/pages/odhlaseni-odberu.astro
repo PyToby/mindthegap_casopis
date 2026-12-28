@@ -1,0 +1,45 @@
+---
+import { eq } from 'drizzle-orm';
+import Base from '../layouts/Base.astro';
+import { db } from '../db';
+import { newsletterSubscribers } from '../db/schema';
+import { getCommon } from '../lib/page';
+
+const common = await getCommon();
+const token = Astro.url.searchParams.get('token') ?? '';
+const errorParam = Astro.url.searchParams.get('error') ?? '';
+// Only check the link here. The subscription is cancelled by POST /api/newsletter/unsubscribe after a click.
+const sub = token
+  ? (
+      await db
+        .select({ id: newsletterSubscribers.id })
+        .from(newsletterSubscribers)
+        .where(eq(newsletterSubscribers.unsubscribeToken, token))
+        .limit(1)
+    )[0]
+  : undefined;
+const user = Astro.locals.user;
+---
+
+<Base title="Odhlášení odběru" common={common} user={user}>
+  <div class="narrow">
+    <h1>Odhlášení odběru</h1>
+    {sub ? (
+      <>
+        <div class="notice">
+          Opravdu chceš zrušit odběr newsletteru? Týdenní e-maily už ti nebudou chodit.
+        </div>
+        <form method="post" action="/api/newsletter/unsubscribe">
+          <input type="hidden" name="token" value={token} />
+          <button class="btn blue" type="submit">Odhlásit odběr</button>
+        </form>
+      </>
+    ) : (
+      <>
+        <div class="notice">{errorParam || 'Odkaz pro odhlášení není platný.'}</div>
+        <p>Odběr newsletteru můžeš zrušit také v nastavení profilu.</p>
+        <a class="btn blue" href="/ucet">Můj účet</a>
+      </>
+    )}
+  </div>
+</Base>

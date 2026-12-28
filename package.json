@@ -11,6 +11,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:seed": "tsx src/db/seed.ts",
+    "newsletter:send": "tsx src/scripts/send-weekly-newsletter.ts",
+    "term:draft": "tsx src/scripts/generate-term-draft.ts",
     "test": "npm run build && node --import tsx --test tests/discussion.test.ts",
     "build:cf": "cross-env DEPLOY_TARGET=cloudflare astro build",
     "deploy:cf": "npm run build:cf && wrangler deploy"
@@ -21,12 +23,14 @@
     "astro": "^7.5.2",
     "dotenv": "^18.0.10",
     "drizzle-orm": "^0.45.4",
+    "nodemailer": "^11.4.1",
     "pg": "^8.23.1",
     "sharp": "^0.35.6"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.4",
     "@types/node": "^24.10.0",
+    "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.15.6",
     "cross-env": "^10.1.0",
     "drizzle-kit": "^0.31.11",
