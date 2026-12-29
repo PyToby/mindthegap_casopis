@@ -164,11 +164,7 @@ Every day at 06:00 Prague time, Workers AI picks one difficult term from economi
 The prompt gets the list of all existing terms and term drafts. The code checks the title again (ignoring case, diacritics and punctuation) and asks the model for another term if it is a duplicate. It tries up to 4 times.
 
 - **Cloudflare:** the cron trigger is in `wrangler.jsonc` (`0 4 * * *` and `0 5 * * *` UTC, because 06:00 Prague is 04:00 UTC in summer and 05:00 UTC in winter). `src/worker.ts` runs the job only when the Prague hour is 6. The Worker needs the `WORKER_API` secret.
-- **Node / rosti:** add a daily cron job on the server (server local time, use Europe/Prague):
-
-  ```
-  0 6 * * * cd /app && npm run term:draft
-  ```
+- **Node / rosti:** the running app starts the job by itself. No cron job on the server is needed. The first request after the server starts starts a timer that checks every 5 minutes. After 06:00 Prague time the job runs once and saves the draft. If the server is not running at 06:00, the first request later that day creates the draft. A database marker keeps it to one draft per day, even after restarts or when an admin deletes the draft. If the AI call fails, the app tries again up to 4 times a day. The container needs `WORKER_API`.
 
 To try it by hand:
 

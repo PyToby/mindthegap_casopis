@@ -1,7 +1,11 @@
 import { defineMiddleware } from 'astro:middleware';
 import { getSessionUser } from './lib/auth';
 import { resolveClientIp } from './lib/clientIp';
+import { startTermDraftScheduler } from './lib/termDraftSchedule';
 import { withRequestDb } from './db';
+
+// Node server only (no-op on Cloudflare): starts the daily AI term draft timer.
+startTermDraftScheduler();
 
 function isCrossSite(request: Request): boolean {
   const origin = request.headers.get('origin');
