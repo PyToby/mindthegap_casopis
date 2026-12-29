@@ -46,22 +46,6 @@ const lastLike = activity.likes[0];
         <details class="staff-side profile-side">
           <summary>Sekce profilu <Icon name="chev" /></summary>
           <div class="staff-nav profile-nav">
-            <p class="staff-nav-label">Přehled</p>
-            <a href="#profil" aria-current="page">
-              <span>Profil a nastavení</span>
-            </a>
-            <a href="#ankety">
-              <span>Moje ankety</span>
-              <b class="profile-nav-count">{votes.length}</b>
-            </a>
-            <a href="#diskuse">
-              <span>Moje diskuse</span>
-              <b class="profile-nav-count">{activity.messages.length}</b>
-            </a>
-            <a href="#libi">
-              <span>Líbí se mi</span>
-              <b class="profile-nav-count">{activity.likes.length}</b>
-            </a>
             <p class="staff-nav-label">Rychle</p>
             <a href="/anketa">
               <span>Aktuální anketa</span>
@@ -77,6 +61,9 @@ const lastLike = activity.likes[0];
             <form method="post" action="/api/auth/logout">
               <button class="profile-nav-btn" type="submit">Odhlásit se</button>
             </form>
+            <a href="/obnova">
+              <span>Změnit heslo</span>
+            </a>
             <a href="#smazat" class="profile-nav-danger">
               <span>Smazat účet</span>
               <Icon name="trash" />
