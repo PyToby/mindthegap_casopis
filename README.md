@@ -63,7 +63,7 @@ The first registered user becomes an admin and can open `/redakce`.
 | `DATABASE_POOL_MAX` | Max Postgres pool connections on Node (default `10`) |
 | `TRUST_PROXY_HEADER` | Header set by your verified reverse proxy for the client IP (e.g. `x-forwarded-for`, `x-real-ip`). Leave empty to ignore all forwarded headers and use the connection address. |
 | `TRUST_PROXY_HOPS` | Number of trusted proxy hops in front of the app for `x-forwarded-for` chains (default `1`; takes the rightmost entry, never the leftmost blindly) |
-| `SITE_URL` | Public site address used for links in e-mails, e.g. `https://mindthegap.cz` (needed by `npm run newsletter:send`; web requests fall back to the request origin) |
+| `SITE_URL` | Public site address used for links in e-mails, e.g. `https://mindthegapcasopis.cz` (needed by `npm run newsletter:send`; web requests fall back to the request origin). `docker-compose.rosti.yml` defaults it to `https://mindthegapcasopis.cz` |
 | `SMTP_HOST` | SMTP server for outgoing e-mail |
 | `SMTP_PORT` | SMTP port (default `587`; port `465` uses TLS) |
 | `SMTP_USER_SUPPORT` / `SMTP_PASS_SUPPORT` | SMTP login for `support@mindthegapcasopis.cz` (account confirmation, password reset) |
