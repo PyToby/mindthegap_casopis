@@ -1,5 +1,5 @@
 export const DAY_MS = 86_400_000;
-export const ISSUE_START = '2026-11-30';
+export const ISSUE_START = '2027-01-04';
 export const PRAGUE_TZ = 'Europe/Prague';
 
 const WEEKDAYS_CS = ['pondělí', 'úterý', 'středa', 'čtvrtek', 'pátek', 'sobota', 'neděle'];

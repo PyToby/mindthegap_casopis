@@ -8,7 +8,7 @@ const common = await getCommon();
 const user = Astro.locals.user;
 const { items } = await getIssuesWithPolls(user?.id ?? null);
 ---
-<Base title="Archiv anket" common={common} user={user}>
+<Base title="Archiv anket" description="Archiv anket týdeníku MIND THE GAP. Prohlédni si výsledky anket z uplynulých týdnů." common={common} user={user}>
   <div class="narrow">
     <h1>Archiv anket</h1>
     <div class="pollgrid">
@@ -17,6 +17,7 @@ const { items } = await getIssuesWithPolls(user?.id ?? null);
           <PollModule poll={item.poll} archive week={common.week} user={user} />
         </div>
       ))}
+      {items.length === 0 && <p class="empty">Zatím tu není žádná anketa.</p>}
     </div>
   </div>
 </Base>

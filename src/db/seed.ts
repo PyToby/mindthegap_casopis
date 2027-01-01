@@ -11,7 +11,7 @@ import {
   sources,
   terms,
 } from './schema';
-import { pragueLocalToDate, monday, midnight, isoDay, DAY_MS, pragueToday } from '../lib/dates';
+import { pragueLocalToDate, monday, midnight, isoDay, DAY_MS, pragueToday, ISSUE_START } from '../lib/dates';
 import { uploadDir } from '../lib/uploads';
 
 type RawArticle = {
@@ -110,7 +110,7 @@ async function main() {
   }
 
   // 4b. Weekly issues are derived in code from the start date.
-  const issueStartDay = content.first || '2026-11-30';
+  const issueStartDay = ISSUE_START;
   const startMs = midnight(issueStartDay);
   const endMs = midnight(monday(pragueToday()));
   const issueCount = Math.max(1, 1 + Math.round((endMs - startMs) / (7 * DAY_MS)));
@@ -218,7 +218,7 @@ async function main() {
   }
 
   // 10. Main admins by e-mail (tier 2)
-  for (const email of ['toby.radkovsky@gmail.com', 'ucet1.random@gmail.com']) {
+  for (const email of ['toby.radkovsky@gmail.com']) {
     await db
       .insert(adminGrants)
       .values({ email, role: 'admin' })

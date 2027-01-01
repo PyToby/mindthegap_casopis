@@ -10,7 +10,7 @@ const user = Astro.locals.user;
 const row = await findEmailToken('reset', token);
 ---
 
-<Base title="Nastavit nové heslo" common={common} user={user}>
+<Base title="Nastavit nové heslo" description="Nastav si nové heslo k účtu na webu MIND THE GAP." common={common} user={user}>
   <div class="narrow">
     <h1>Nastavit nové heslo</h1>
     {!row ? (

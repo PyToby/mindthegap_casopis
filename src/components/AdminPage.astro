@@ -1,12 +1,12 @@
 ---
 import Base from '../layouts/Base.astro';
 import Icon from './Icon.astro';
-import { getAdminData, getImageById } from '../lib/content';
+import { currentIssueNumber, getAdminData, getImageById } from '../lib/content';
 import { getDraftsForStaff, type DraftPayload } from '../lib/adminSave';
 import { chartToLines, normalizeChartSpec } from '../lib/chart';
 import { asAdminRole, listAdminGrants, roleLabel } from '../lib/admins';
 import { getAdminDiscussion } from '../lib/discussion';
-import { fmtDate } from '../lib/dates';
+import { fmtDate, ISSUE_START } from '../lib/dates';
 import { getCommon } from '../lib/page';
 
 const RECORD_TABS: Record<string, string> = {
@@ -59,7 +59,9 @@ const pagedArticles = allArticles.slice(
 );
 const articleStatus = (a: (typeof allArticles)[number]) => {
   if (a.draft) return { label: 'Koncept', cls: 'rejected' as const };
-  if (a.date > nowIso) return { label: 'Naplánováno', cls: 'pending' as const };
+  if (a.date > nowIso || (a.issueNumber != null && a.issueNumber > (currentIssueNumber() ?? 0))) {
+    return { label: 'Naplánováno', cls: 'pending' as const };
+  }
   return { label: 'Schváleno', cls: 'published' as const };
 };
 
@@ -205,9 +207,10 @@ const draftSummary = (d: (typeof drafts)[number]) => {
   return pick('title') || pick('name') || pick('editName') || 'Bez názvu';
 };
 
-const defaultPollStart = `${common.week}T00:00`;
+const defaultPollWeek = common.week < ISSUE_START ? ISSUE_START : common.week;
+const defaultPollStart = `${defaultPollWeek}T00:00`;
 const nextWeek = (() => {
-  const d = new Date(common.week + 'T00:00:00Z');
+  const d = new Date(defaultPollWeek + 'T00:00:00Z');
   d.setUTCDate(d.getUTCDate() + 7);
   return d.toISOString().slice(0, 10);
 })();
@@ -220,7 +223,7 @@ const submitLabel = draftMode
       ? 'Uložit podle nastavení vydání'
       : 'Uložit';
 ---
-<Base title="Redakce" common={common} user={user}>
+<Base title="Redakce" description="Redakční rozhraní webu MIND THE GAP." noindex common={common} user={user}>
   {!isStaff ? (
     <div class="narrow">
       <h1>Redakce</h1>
@@ -265,7 +268,7 @@ const submitLabel = draftMode
               </header>
               <p class="admin-desc">
                 {isSuper
-                  ? 'Návrhy od redaktorů i od ostatních hlavních adminů. Vlastní návrh musí schválit jiný hlavní admin.'
+                  ? 'Návrhy od redaktorů i od hlavních adminů. Hlavní admin může návrh upravit, zveřejnit nebo zahodit.'
                   : 'Tady vidíš svoje návrhy. Po odeslání je zkontroluje hlavní admin a může je upravit, zveřejnit nebo zahodit.'}
               </p>
               {pendingDrafts.length === 0 && allArticles.length === 0 ? (
@@ -293,7 +296,7 @@ const submitLabel = draftMode
                               {(isSuper || mine) && (
                                 <a class="btn btn-sm" href={`/redakce/draft?edit=${d.id}`}>Upravit</a>
                               )}
-                              {isSuper && !mine && (
+                              {isSuper && (
                                 <form
                                   method="post"
                                   action="/api/admin/draft"
@@ -307,7 +310,6 @@ const submitLabel = draftMode
                                   <button class="btn blue btn-sm" type="submit">Publikovat</button>
                                 </form>
                               )}
-                              {isSuper && mine && <small class="mod-note">Ke zveřejnění musí návrh schválit jiný hlavní admin.</small>}
                               {isSuper && (
                                 <form
                                   method="post"
@@ -566,9 +568,14 @@ const submitLabel = draftMode
                       <label class="field field-span-3">
                         Vydání (číslo)
                         <select name="issue">
-                          <option value="" selected={articleEdit?.issueNumber == null}>— bez vydání —</option>
+                          <option value="" selected={articleEdit?.issueNumber == null && articleEdit != null}>— bez vydání —</option>
                           {data!.issues.map((i) => (
-                            <option value={i.number} selected={articleEdit?.issueNumber === i.number}>{i.title} · {i.number}</option>
+                            <option
+                              value={i.number}
+                              selected={articleEdit ? articleEdit.issueNumber === i.number : i.number === data!.nextIssueNumber}
+                            >
+                              {i.title} · {i.number}{i.number === data!.nextIssueNumber ? ' · příprava na další týden' : ''}
+                            </option>
                           ))}
                         </select>
                       </label>
@@ -952,7 +959,7 @@ const submitLabel = draftMode
             </div>
           )}
 
-          {draftMode && isSuper && draftEdit!.createdById !== user!.id && (
+          {draftMode && isSuper && (
             <div class="draft-actions">
               <form
                 method="post"

@@ -1,0 +1,35 @@
+---
+import Base from '../layouts/Base.astro';
+import { getCommon } from '../lib/page';
+
+const user = Astro.locals.user;
+if (!user) return Astro.redirect('/prihlasit');
+const common = await getCommon();
+const error = Astro.url.searchParams.get('error') ?? '';
+---
+
+<Base title="Změnit heslo" description="Změň si heslo ke svému účtu MIND THE GAP." common={common} user={user}>
+  <div class="narrow">
+    <h1>Změnit heslo</h1>
+    <div class="notice">
+      Zadej současné heslo a nové heslo. Po změně se všechna ostatní přihlášení odhlásí.
+    </div>
+    {error && <div class="notice">{error}</div>}
+    <form class="form" method="post" action="/api/auth/change-password">
+      <label>
+        Současné heslo
+        <input name="current" type="password" required maxlength="128" autocomplete="current-password" />
+      </label>
+      <label>
+        Nové heslo
+        <input name="pass" type="password" required minlength="8" maxlength="128" autocomplete="new-password" />
+      </label>
+      <label>
+        Potvrzení nového hesla
+        <input name="pass2" type="password" required minlength="8" maxlength="128" autocomplete="new-password" />
+      </label>
+      <button class="btn blue" type="submit">Změnit heslo</button>
+      <a href="/ucet">Zpět do profilu</a>
+    </form>
+  </div>
+</Base>

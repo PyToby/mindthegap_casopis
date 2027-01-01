@@ -1,7 +1,8 @@
-import { and, desc, eq, inArray, isNull, lt, lte, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { db } from '../db';
 import { articles, discussionLikes, discussionMessages, images, users } from '../db/schema';
+import { currentIssueNumber } from './content';
 import { fmtDate, toPragueIso } from './dates';
 
 export const DISCUSSION_MAX_LENGTH = 2000;
@@ -194,6 +195,7 @@ export async function createDiscussionMessage(input: {
           eq(articles.id, input.articleId),
           eq(articles.isDraft, false),
           lte(articles.publishedAt, new Date()),
+          or(isNull(articles.issueNumber), lte(articles.issueNumber, currentIssueNumber() ?? 0)),
         ),
       )
       .limit(1)

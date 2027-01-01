@@ -23,7 +23,23 @@ function isCrossSite(request: Request): boolean {
   return request.headers.get('sec-fetch-site') === 'cross-site';
 }
 
+const CANONICAL_HOST = 'www.mindthegapcasopis.cz';
+const CANONICAL_ORIGIN = `https://${CANONICAL_HOST}`;
+
 export const onRequest = defineMiddleware(async (context, next) => {
+  // One canonical variant: https://www.mindthegapcasopis.cz. Other variants get a 301/308 redirect.
+  // An https upgrade runs only when X-Forwarded-Proto explicitly says "http". Without that
+  // header we cannot tell a direct http request from a TLS-terminating proxy that forwards
+  // http, so upgrading www would loop forever. The host redirect always targets https.
+  const host = (context.request.headers.get('host') ?? '').toLowerCase().split(':')[0];
+  const proto = (context.request.headers.get('x-forwarded-proto') ?? '').split(',')[0].trim().toLowerCase();
+  if (host === 'mindthegapcasopis.cz' || host === CANONICAL_HOST) {
+    if (host !== CANONICAL_HOST || proto === 'http') {
+      const target = new URL(context.url.pathname + context.url.search, CANONICAL_ORIGIN);
+      const status = context.request.method === 'GET' || context.request.method === 'HEAD' ? 301 : 308;
+      return new Response(null, { status, headers: { Location: target.toString() } });
+    }
+  }
   if (
     context.request.method === 'POST' &&
     context.url.pathname.startsWith('/api/') &&

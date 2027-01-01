@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <rect width="1200" height="630" fill="#E9ECFF"/>
+  <g transform="translate(96 150) scale(5.2)">
+    <path fill="#111111" d="M.5 15.6H16v15.3H.5zm20.7 0h15.4v15.3H21.2zM.5 35.1H16v16.4H.5zm20.7 0h15.4v16.4H21.2zm20.4 0h15.7v16.4H41.6z"/>
+    <path fill="#E9ECFF" d="M41.6 15.6h15.7v15.3H41.6z"/>
+    <path fill="#2233DD" d="M46.4 0 62 4.7l-4.7 15.6-15.6-4.7z"/>
+  </g>
+  <text x="96" y="470" font-family="Arial, Helvetica, sans-serif" font-size="92" font-weight="700" letter-spacing="-2" fill="#111111">MIND THE <tspan fill="#2233DD">____</tspan> GAP</text>
+  <text x="98" y="530" font-family="Arial, Helvetica, sans-serif" font-size="28" fill="#111111" opacity="0.72">Nezávislý český týdeník o ekonomice, firmách a technologiích</text>
+</svg>

@@ -1,19 +1,111 @@
 ---
 import Base from '../layouts/Base.astro';
 import { getCommon } from '../lib/page';
-import { STATIC_PAGES } from '../lib/staticContent';
+import { OPERATOR, STATIC_PAGES } from '../lib/staticContent';
 
 const { slug } = Astro.props as { slug: string };
 const common = await getCommon();
 const user = Astro.locals.user;
 const page = STATIC_PAGES[slug];
-const paragraphs = (page?.body ?? '').split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+
+// Replace {{token}} placeholders with operator data so the legal pages show real values.
+const fill = (text: string) =>
+  text.replace(/\{\{(\w+)\}\}/g, (_m, key: string) => (OPERATOR as Record<string, string>)[key] ?? `[DOPLNIT: ${key}]`);
+
+const escapeHtml = (s: string) =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+// Escape text, then turn [label](url) into a link. Only relative, http(s) and mailto links are allowed.
+const inline = (text: string) =>
+  escapeHtml(text).replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, label: string, href: string) => {
+    const safe = /^\/(?!\/)/.test(href) || /^https?:\/\//i.test(href) || /^mailto:/i.test(href);
+    return safe ? `<a href="${href}">${label}</a>` : m;
+  });
+
+type Block =
+  | { kind: 'heading'; text: string }
+  | { kind: 'list'; items: string[] }
+  | { kind: 'table'; rows: string[][] }
+  | { kind: 'paragraph'; text: string };
+
+const toBlocks = (body: string): Block[] =>
+  fill(body)
+    .split(/\n{2,}/)
+    .map((b) => b.trim())
+    .filter(Boolean)
+    .map((block): Block => {
+      if (block.startsWith('## ')) return { kind: 'heading', text: block.slice(3) };
+      if (block.startsWith('# ')) return { kind: 'heading', text: block.slice(2) };
+      const lines = block.split('\n').map((l) => l.trim());
+      if (lines.every((l) => l.startsWith('- '))) {
+        return { kind: 'list', items: lines.map((l) => l.slice(2)) };
+      }
+      if (lines.every((l) => l.startsWith('|') && l.endsWith('|'))) {
+        const rows = lines
+          .map((l) => l.slice(1, -1).split('|').map((c) => c.trim()))
+          .filter((cells) => !cells.every((c) => /^-{2,}$/.test(c)));
+        return { kind: 'table', rows };
+      }
+      // A short first line followed by a blank line is a section heading.
+      return { kind: 'paragraph', text: block.replace(/\n/g, ' ') };
+    });
+
+const DESCRIPTIONS: Record<string, string> = {
+  'o-nas': 'Kdo provozuje web MIND THE GAP, jak web funguje a jak pracujeme se zdroji a ilustracemi.',
+  kontakt: 'Kontakt na provozovatele webu MIND THE GAP. E-mail, telefon a adresa pro dotazy k obsahu i osobním údajům.',
+  podminky: 'Obchodní podmínky používání webu MIND THE GAP: obsah, uživatelský účet, diskuse, ankety a newsletter.',
+  soukromi: 'Zásady ochrany osobních údajů webu MIND THE GAP: jaké údaje zpracováváme, proč a jak dlouho.',
+  cookies: 'Přehled cookies a úložiště prohlížeče na webu MIND THE GAP a jak spravovat svůj souhlas.',
+};
+const description = DESCRIPTIONS[slug];
+const blocks = page ? toBlocks(page.body) : [];
+// Blocks that are a single short line without a sentence end act as section headings.
+const isHeading = (b: Block): boolean =>
+  b.kind === 'paragraph' && b.text.length <= 70 && !/[.:;!?]$/.test(b.text);
 ---
-<Base title={page?.title ?? ''} common={common} user={user}>
+<Base title={page?.title ?? ''} description={description} common={common} user={user}>
   <div class="narrow">
     <h1>{page?.title ?? 'Nenalezeno'}</h1>
     <div class="prose">
-      {paragraphs.map((p) => <p>{p}</p>)}
+      {page ? (
+        blocks.map((b) => {
+          if (b.kind === 'heading') return <h2>{b.text}</h2>;
+          if (b.kind === 'paragraph') {
+            return isHeading(b) ? <h2>{b.text}</h2> : <p set:html={inline(b.text)} />;
+          }
+          if (b.kind === 'list') {
+            return (
+              <ul>
+                {b.items.map((item) => <li set:html={inline(item)} />)}
+              </ul>
+            );
+          }
+          if (b.kind === 'table') {
+            const [head, ...body] = b.rows;
+            return (
+              <table>
+                {head && (
+                  <thead>
+                    <tr>
+                      {head.map((cell) => <th set:html={inline(cell)} />)}
+                    </tr>
+                  </thead>
+                )}
+                <tbody>
+                  {body.map((row) => (
+                    <tr>
+                      {row.map((cell) => <td set:html={inline(cell)} />)}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            );
+          }
+          return null;
+        })
+      ) : (
+        <p>Stránka nebyla nalezena.</p>
+      )}
     </div>
   </div>
 </Base>

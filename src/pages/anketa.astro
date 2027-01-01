@@ -8,8 +8,16 @@ const common = await getCommon();
 const user = Astro.locals.user;
 const poll = await getCurrentWeekPoll(user?.id ?? null);
 ---
-<Base title="Graf týdne" common={common} user={user}>
+<Base title="Anketa týdne" description="Anketa týdne MIND THE GAP. Hlasuj v aktuální anketě o ekonomice, firmách a technologiích a podívej se na výsledky." common={common} user={user}>
+  <h1 class="sr-only">Anketa týdne</h1>
   <div style="max-width:510px;margin:auto">
-    <PollModule poll={poll} week={common.week} user={user} next="/anketa" />
+    {poll ? (
+      <PollModule poll={poll} week={common.week} user={user} next="/anketa" />
+    ) : (
+      <div class="narrow">
+        <h1>Anketa týdne</h1>
+        <p class="empty">Žádná anketa právě neběží.</p>
+      </div>
+    )}
   </div>
 </Base>

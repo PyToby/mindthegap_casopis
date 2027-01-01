@@ -11,14 +11,14 @@ const { poll, archive = false, week, user, next = '/anketa' } = Astro.props as {
   user: SessionUser | null;
   next?: string;
 };
-const open = poll.isOpen && poll.week === week;
+const open = poll.isOpen;
 const canVote = open && !!user && poll.mine == null;
 const year = isoDay(midnight(poll.week) + 3 * DAY_MS).slice(0, 4);
 ---
 <section class="module poll">
   <div class="cap">
     <Icon name="graph" />
-    <h2>Graf týdne</h2>
+    <h2>Anketa týdne</h2>
     <small>{String(weekNo(poll.week)).padStart(2, '0')} / {year}</small>
   </div>
   <div class="inside">

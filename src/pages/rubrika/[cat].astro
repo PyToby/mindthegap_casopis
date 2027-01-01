@@ -9,13 +9,13 @@ const common = await getCommon();
 const user = Astro.locals.user;
 const cat = Astro.params.cat ?? '';
 const section = common.sectionMap[cat];
-if (!section) return Astro.redirect('/404');
+if (!section) return Astro.rewrite('/404');
 
 const from = Astro.url.searchParams.get('from') ?? '';
 const to = Astro.url.searchParams.get('to') ?? '';
 const list = await getArticles({ section: cat, from: from || undefined, to: to || undefined });
 ---
-<Base title={section.name} active={cat} common={common} user={user}>
+<Base title={section.name} description={section.description} active={cat} common={common} user={user}>
   <div class="narrow" data-cat={cat}>
     <h1>{section.name}</h1>
     <p class="lead">{section.description}</p>
@@ -23,7 +23,7 @@ const list = await getArticles({ section: cat, from: from || undefined, to: to |
       <label>Od<input name="from" type="date" value={from} /></label>
       <label>Do<input name="to" type="date" value={to} /></label>
       <button class="btn" type="submit">Filtrovat</button>
-      <button class="btn" type="button" data-do="reset">Vše</button>
+      <button class="btn" type="button" data-do="reset">Zrušit filtry</button>
     </form>
     <div id="results">
       {list.length > 0 ? (

@@ -16,7 +16,7 @@ const terms = dict
   .filter((t) => (!area || t.area === area) && (!nq || normalizeText([t.title, t.area, t.lead, t.example].join(' ')).includes(nq)))
   .sort((a, b) => a.title.localeCompare(b.title, 'cs') * (order === 'Ž–A' ? -1 : 1));
 ---
-<Base title="Historie pojmů" common={common} user={user}>
+<Base title="Slovníček pojmů" description="Slovníček pojmů MIND THE GAP. Srozumitelná vysvětlení pojmů z ekonomiky, firem, trhů a technologií." common={common} user={user}>
   <div class="narrow">
     <h1>Historie pojmů</h1>
     <form class="filter" method="get">

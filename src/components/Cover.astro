@@ -7,7 +7,7 @@ const { article, featured = false } = Astro.props as { article: ArticleView; fea
   <div class="photo cover" title={article.coverDesc}>
     <img
       src={article.coverSrc}
-      alt={article.coverDesc}
+      alt={article.coverDesc || article.title}
       width="374"
       height="246"
       fetchpriority={featured ? 'high' : undefined}

@@ -22,7 +22,7 @@ const lastMessage = activity.messages[0];
 const lastLike = activity.likes[0];
 ---
 
-<Base title="Můj účet" common={common} user={user}>
+<Base title="Můj účet" description="Tvůj čtenářský účet MIND THE GAP: profil, odběr newsletteru, historie anket a diskusí." common={common} user={user}>
   {!user ? (
     <div class="narrow">
       <h1>Můj účet</h1>
@@ -61,7 +61,7 @@ const lastLike = activity.likes[0];
             <form method="post" action="/api/auth/logout">
               <button class="profile-nav-btn" type="submit">Odhlásit se</button>
             </form>
-            <a href="/obnova">
+            <a href="/zmena-hesla">
               <span>Změnit heslo</span>
             </a>
             <a href="#smazat" class="profile-nav-danger">

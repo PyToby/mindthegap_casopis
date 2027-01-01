@@ -14,7 +14,7 @@ const invalidRange = Boolean(from && to && from > to);
 const list = invalidRange ? [] : await getArticles({ from: from || undefined, to: to || undefined });
 const reversedIssues = [...common.issues].reverse();
 ---
-<Base title="Archiv" common={common} user={user}>
+<Base title="Archiv" description="Archiv čísel a článků týdeníku MIND THE GAP. Hledejte podle data vydání nebo si projděte archiv anket a slovníček." common={common} user={user}>
   <div class="narrow" data-cat="">
     <h1>Archiv</h1>
     <div class="links">
@@ -26,7 +26,7 @@ const reversedIssues = [...common.issues].reverse();
       <label>Od<input name="from" type="date" value={from} /></label>
       <label>Do<input name="to" type="date" value={to} /></label>
       <button class="btn" type="submit">Filtrovat</button>
-      <button class="btn" type="button" data-do="reset">Vše</button>
+      <button class="btn" type="button" data-do="reset">Zrušit filtry</button>
     </form>
     <div id="results">
       {invalidRange ? (

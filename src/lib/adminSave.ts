@@ -15,9 +15,9 @@ import {
 } from '../db/schema';
 import { asAdminRole, type AdminRole } from './admins';
 import { chartSpecFromCells } from './chart';
-import { findIssueByNumber } from './content';
+import { nextIssueNumber } from './content';
 import { SECTIONS } from './staticContent';
-import { monday, pragueLocalToDate } from './dates';
+import { ISSUE_START, monday, pragueLocalToDate } from './dates';
 import { field } from './forms';
 import { applyGlossaryDefinitions } from './glossaryLinks';
 import { parseCropRect, saveUploadedImage } from './uploads';
@@ -273,10 +273,14 @@ async function applyArticle(payload: DraftPayload) {
   let issueValue: number | null = existing?.issueNumber ?? null;
   if (issueNumber) {
     const n = Number(issueNumber);
-    const issue = Number.isInteger(n) ? await findIssueByNumber(n) : null;
-    issueValue = issue?.number ?? null;
+    if (!Number.isInteger(n) || n < 1 || n > nextIssueNumber()) {
+      throw new Error('Vyber platné vydání (nejvýš aktuální číslo + 1).');
+    }
+    issueValue = n;
   } else if (editSlug) {
     issueValue = null;
+  } else {
+    issueValue = nextIssueNumber();
   }
 
   const coverId =
@@ -375,6 +379,7 @@ async function applyPoll(payload: DraftPayload) {
   }
   const week = start.slice(0, 10);
   if (monday(week) !== week) throw new Error('Vyber pondělí. Pro jiný týden vytvoř nový záznam.');
+  if (week < ISSUE_START) throw new Error('Anketa musí být v týdnu od 4. 1. 2027.');
   if (editWeek && editWeek !== week) throw new Error('Vyber pondělí. Pro jiný týden vytvoř nový záznam.');
   if (options.length < 2 || options.length > 10) throw new Error('Zadej 2 až 10 možností.');
   if (end <= start || monday(end.slice(0, 10)) !== week) {
@@ -502,9 +507,6 @@ export async function publishDraft(id: number, user: StaffRef): Promise<void> {
   const draft = (await db.select().from(adminDrafts).where(eq(adminDrafts.id, id)).limit(1))[0];
   if (!draft) throw new Error('Návrh neexistuje.');
   if (draft.status !== 'pending') throw new Error('Návrh už je vyřízený.');
-  if (draft.createdById === user.id) {
-    throw new Error('Vlastní návrh musí schválit jiný hlavní admin.');
-  }
   const payload = (draft.payload ?? {}) as DraftPayload;
   if (draft.kind === 'article' && !str(payload, 'authorUserId') && draft.createdById) {
     payload.authorUserId = draft.createdById;

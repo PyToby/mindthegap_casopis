@@ -10,6 +10,7 @@ const BASE = `http://127.0.0.1:${PORT}`;
 let server: ChildProcess | null = null;
 let db: pg.Client;
 let articleId = 0;
+let createdAuthorId = 0;
 let slug = '';
 const emails: string[] = [];
 const userIds: string[] = [];
@@ -89,6 +90,8 @@ before(async () => {
         "insert into authors (name) values ('Testovací autor') returning id",
       )
     ).rows[0].id;
+  createdAuthorId = (await db.query("select id from authors where name = 'Testovací autor' limit 1")).rows[0]?.id ?? 0;
+  if (authorId !== createdAuthorId) createdAuthorId = 0;
   slug = `disc-test-${Date.now()}`;
   const article = (
     await db.query(
@@ -109,6 +112,7 @@ before(async () => {
 after(async () => {
   try {
     if (articleId) await db.query('delete from articles where id = $1', [articleId]);
+    if (createdAuthorId) await db.query('delete from authors where id = $1', [createdAuthorId]);
     if (userIds.length) await db.query('delete from users where id = any($1::uuid[])', [userIds]);
     if (emails.length) {
       await db.query('delete from newsletter_subscribers where email = any($1::text[])', [emails]);

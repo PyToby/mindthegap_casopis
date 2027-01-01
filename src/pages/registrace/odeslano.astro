@@ -7,7 +7,7 @@ const email = Astro.url.searchParams.get('email') ?? '';
 const user = Astro.locals.user;
 ---
 
-<Base title="Zkontroluj si e-mail" common={common} user={user}>
+<Base title="Zkontroluj si e-mail" description="Zkontroluj si e-mail a potvrď registraci účtu na webu MIND THE GAP." common={common} user={user}>
   <div class="narrow">
     <h1>Zkontroluj si e-mail</h1>
     <div class="notice">

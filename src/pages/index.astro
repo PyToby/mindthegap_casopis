@@ -21,7 +21,7 @@ const [common, articles, terms, current] = await Promise.all([
 const dict = terms.filter((t) => t.date <= common.today);
 const glossary = glossaryPick(dict, common.today, GLOSSARY_START);
 ---
-<Base title="Nejnovější" common={common} user={user}>
+<Base description="MIND THE GAP je český týdeník o ekonomice, firmách a technologiích. Každé pondělí přinášíme nové články, analýzy a anketu týdne." common={common} user={user}>
   <div class="home">
     <div class="feed">
       <div class="heading"><h1>Nejnovější</h1><span>Chronologicky <Icon name="down" /></span></div>
@@ -35,7 +35,16 @@ const glossary = glossaryPick(dict, common.today, GLOSSARY_START);
     </div>
     <aside>
       <div id="deskGloss"><div data-glossary><GlossaryModule list={glossary.list} wait={glossary.wait} /></div></div>
-      <div id="deskPoll"><div data-poll><PollModule poll={current} week={common.week} user={user} next="/" /></div></div>
+      <div id="deskPoll">
+        {current ? (
+          <div data-poll><PollModule poll={current} week={common.week} user={user} next="/" /></div>
+        ) : (
+          <section class="module poll">
+            <div class="cap"><Icon name="graph" /><h2>Anketa týdne</h2></div>
+            <div class="inside"><p>Žádná anketa právě neběží.</p></div>
+          </section>
+        )}
+      </div>
     </aside>
   </div>
 </Base>

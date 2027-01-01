@@ -5,6 +5,7 @@ import cloudflare from '@astrojs/cloudflare';
 const isCloudflare = process.env.DEPLOY_TARGET === 'cloudflare';
 
 export default defineConfig({
+  site: 'https://www.mindthegapcasopis.cz',
   output: 'server',
   // The site does not use astro:assets image transforms, so passthrough avoids
   // an extra Cloudflare Images binding.

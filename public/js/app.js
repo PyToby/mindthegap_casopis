@@ -249,6 +249,66 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+/* Cookie consent and Google Analytics (loaded only after consent). */
+const CONSENT_KEY = 'mtg-consent';
+const consentEl = $('[data-consent]');
+const gaId = consentEl?.dataset.gaId || '';
+function readConsent() {
+  try {
+    const v = localStorage.getItem(CONSENT_KEY);
+    return v === 'granted' || v === 'denied' ? v : '';
+  } catch {
+    return '';
+  }
+}
+function saveConsent(v) {
+  try {
+    localStorage.setItem(CONSENT_KEY, v);
+  } catch {}
+}
+function loadGa() {
+  if (!gaId || window.__mtgGaLoaded) return;
+  window.__mtgGaLoaded = true;
+  window.dataLayer = window.dataLayer || [];
+  window.gtag = function () {
+    window.dataLayer.push(arguments);
+  };
+  window.gtag('js', new Date());
+  window.gtag('config', gaId, { anonymize_ip: true });
+  const s = document.createElement('script');
+  s.async = true;
+  s.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(gaId);
+  document.head.appendChild(s);
+}
+function clearGaCookies() {
+  const host = location.hostname;
+  for (const part of document.cookie.split(';')) {
+    const name = part.split('=')[0].trim();
+    if (name !== '_ga' && name !== '_gid' && !name.startsWith('_ga_')) continue;
+    document.cookie = `${name}=; Max-Age=0; path=/`;
+    document.cookie = `${name}=; Max-Age=0; path=/; domain=${host}`;
+    document.cookie = `${name}=; Max-Age=0; path=/; domain=.${host}`;
+  }
+}
+function showConsent() {
+  if (!consentEl) return;
+  consentEl.hidden = false;
+}
+function applyConsent(v) {
+  saveConsent(v);
+  if (consentEl) consentEl.hidden = true;
+  if (v === 'granted') loadGa();
+  else if (window.__mtgGaLoaded) {
+    clearGaCookies();
+    location.reload();
+  }
+}
+if (consentEl && gaId) {
+  const stored = readConsent();
+  if (stored === 'granted') loadGa();
+  else if (!stored) showConsent();
+}
+
 document.addEventListener('click', async (e) => {
   const el = e.target.closest('[data-do]');
   const action = el?.dataset.do;
@@ -256,6 +316,9 @@ document.addEventListener('click', async (e) => {
   if (e.target.closest('a') && $('nav.expanded')) menu(false);
   if (e.target.id === 'nl-pop') closePop();
   if (!action) return;
+  if (action === 'consent-accept') applyConsent('granted');
+  if (action === 'consent-deny') applyConsent('denied');
+  if (action === 'consent-open') showConsent();
   if (action === 'nl-close') closePop();
   if (action === 'nl-open') openPop();
   if (action === 'theme') applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark', true);

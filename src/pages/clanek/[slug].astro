@@ -7,12 +7,13 @@ import { getArticles, getTermList, sectionLabel } from '../../lib/content';
 import { fmtDate } from '../../lib/dates';
 import { getCommon } from '../../lib/page';
 import { normalizeTermKey, renderInline } from '../../lib/richtext';
+import { articleJsonLd, absoluteUrl } from '../../lib/seo';
 
 const common = await getCommon();
 const user = Astro.locals.user;
 const slug = Astro.params.slug ?? '';
 const [article] = await getArticles({ slug });
-if (!article) return Astro.redirect('/404');
+if (!article) return Astro.rewrite('/404');
 const related = await getArticles({ excludeId: article.id, preferSection: article.cat, limit: 3 });
 const glossary = (await getTermList()).filter((t) => t.date <= common.today);
 const termSlugs = new Map(glossary.map((t) => [normalizeTermKey(t.title), t.slug]));
@@ -28,8 +29,19 @@ const safeHref = (url: string | null | undefined): string | undefined => {
   if (t.startsWith('/') && !t.startsWith('//') && !t.startsWith('/\\')) return t;
   return undefined;
 };
+const shareImageSrc = photo?.src && safeHref(photo.src);
+const shareImage = shareImageSrc ? absoluteUrl(shareImageSrc) : null;
+const ld = articleJsonLd({
+  title: article.title,
+  lead: article.lead,
+  date: article.date,
+  author: article.author,
+  url: absoluteUrl(`/clanek/${article.slug}`),
+  image: shareImage,
+  section: sectionLabel(common.sections, article.cat),
+});
 ---
-<Base title={article.title} active={article.cat} common={common} user={user}>
+<Base title={article.title} description={article.lead} ogType="article" ogImage={shareImage ?? undefined} jsonLd={ld} active={article.cat} common={common} user={user}>
   <div class="progress"></div>
   <article>
     <a class="category" href={`/rubrika/${article.cat}`}>{sectionLabel(common.sections, article.cat)}</a>
@@ -48,7 +60,7 @@ const safeHref = (url: string | null | undefined): string | undefined => {
         <img
           referrerpolicy="no-referrer"
           src={photo.src}
-          alt={photo.desc}
+          alt={photo.desc || article.title}
           width="1240"
           height="620"
           loading="eager"
@@ -67,7 +79,7 @@ const safeHref = (url: string | null | undefined): string | undefined => {
           const src = (im?.src ?? '').trim();
           if (!src) return null;
           if (!/^https?:\/\//i.test(src) && !(src.startsWith('/') && !src.startsWith('//'))) return null;
-          const alt = im?.alt ?? '';
+          const alt = (im?.alt ?? '').trim() || `Ilustrace k článku ${article.title}`;
           return (
             <figure class="article-image">
               <img

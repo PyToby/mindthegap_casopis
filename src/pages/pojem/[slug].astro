@@ -8,9 +8,9 @@ const common = await getCommon();
 const user = Astro.locals.user;
 const slug = Astro.params.slug ?? '';
 const term = (await getTermList()).find((t) => t.slug === slug);
-if (!term) return Astro.redirect('/404');
+if (!term) return Astro.rewrite('/404');
 ---
-<Base title={term.title} common={common} user={user}>
+<Base title={term.title} description={term.lead} common={common} user={user}>
   <div class="narrow">
     <h1>{term.title}</h1>
     <small>{term.area} / {fmtDate(term.date)}</small>

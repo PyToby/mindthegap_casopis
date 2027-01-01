@@ -9,10 +9,10 @@ const common = await getCommon();
 const user = Astro.locals.user;
 const id = Number(Astro.params.id ?? '');
 const author = Number.isInteger(id) ? await getAuthor(id) : null;
-if (!author) return Astro.redirect('/404');
+if (!author) return Astro.rewrite('/404');
 const list = await getArticles({ authorId: author.id });
 ---
-<Base title={`Autor ${author.name}`} common={common} user={user}>
+<Base title={author.name} description={`Články autora ${author.name} na webu MIND THE GAP.`} common={common} user={user}>
   <div class="narrow" data-cat="">
     <h1>{author.name}</h1>
     <p class="lead">Všechny články autora {author.name}.</p>

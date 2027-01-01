@@ -2,7 +2,7 @@ import { eq, isNull, and, or } from 'drizzle-orm';
 import { db, closeDb } from './index';
 import { adminGrants, users } from './schema';
 
-const MAIN_ADMINS = ['toby.radkovsky@gmail.com', 'ucet1.random@gmail.com'];
+const MAIN_ADMINS = ['toby.radkovsky@gmail.com'];
 
 async function main() {
   // Existing admins become tier 2 (main admins).

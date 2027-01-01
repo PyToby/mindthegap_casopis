@@ -9,8 +9,9 @@ const user = Astro.locals.user;
 const issue = Astro.params.issue ?? '';
 const { items } = await getIssuesWithPolls(user?.id ?? null);
 const filtered = items.filter((it) => it.issue.id === issue);
+if (filtered.length === 0) return Astro.rewrite('/404');
 ---
-<Base title="Archiv anket" common={common} user={user}>
+<Base title={`Ankety · týden ${issue}`} description={`Výsledky anket týdeníku MIND THE GAP z týdne ${issue}.`} common={common} user={user}>
   <div class="narrow">
     <h1>Archiv anket</h1>
     <div class="pollgrid">

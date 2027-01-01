@@ -14,7 +14,7 @@ const { article, sections } = Astro.props as { article: ArticleView; sections: S
     <p>{article.lead}</p>
     <small>
       <a class="author-link" href={`/autor/${article.authorId}`}>{article.author}</a>
-      &nbsp; / &nbsp; {article.readTime}
+      &nbsp; / &nbsp; {article.readTime}{article.demo && ' / Ukázkový obsah'}
     </small>
   </div>
   <Cover article={article} />

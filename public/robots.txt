@@ -1,0 +1,17 @@
+User-agent: *
+Allow: /
+
+Disallow: /api/
+Disallow: /redakce
+Disallow: /ucet
+Disallow: /zmena-hesla
+Disallow: /prihlasit
+Disallow: /registrace
+Disallow: /obnova
+Disallow: /obnova-hesla
+Disallow: /potvrzeni-emailu
+Disallow: /potvrzeni-odberu
+Disallow: /odhlaseni-odberu
+Disallow: /hledat
+
+Sitemap: https://www.mindthegapcasopis.cz/sitemap.xml

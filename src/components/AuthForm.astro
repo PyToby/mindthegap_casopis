@@ -12,8 +12,14 @@ const { mode, pageTitle, nextStep = '', common, user } = Astro.props as {
 };
 const action = `/api/auth/${mode}`;
 const nextSuffix = nextStep ? `/${encodeURIComponent(nextStep)}` : '';
+const description =
+  mode === 'register'
+    ? 'Vytvoř si účet na webu MIND THE GAP a zapoj se do diskusí a anket.'
+    : mode === 'recover'
+      ? 'Obnov si heslo k účtu na webu MIND THE GAP. Pošleme ti odkaz pro nastavení nového hesla.'
+      : 'Přihlas se ke svému účtu MIND THE GAP a pokračuj v čtení, diskusi a hlasování v anketách.';
 ---
-<Base title={pageTitle} common={common} user={user}>
+<Base title={pageTitle} description={description} common={common} user={user}>
   <div class="narrow">
     <h1>{pageTitle}</h1>
     <div class="notice">
@@ -50,7 +56,11 @@ const nextSuffix = nextStep ? `/${encodeURIComponent(nextStep)}` : '';
       )}
       {mode === 'register' && (
         <label>
-          <input type="checkbox" name="consent" required />Souhlasím se <a href="/soukromi">zpracováním osobních údajů</a>.
+          <input type="checkbox" name="consent" value="1" required />
+          <span>
+            Potvrzuji, že mi je aspoň 15 let, a souhlasím se <a href="/soukromi">zpracováním osobních údajů</a> a s
+            <a href="/podminky">obchodními podmínkami</a>.
+          </span>
         </label>
       )}
       <button class="btn blue" type="submit">

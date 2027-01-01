@@ -4,7 +4,7 @@ import { db } from '../../db';
 import { newsletterSubscribers, users } from '../../db/schema';
 import { cookieSecure } from '../../lib/auth';
 import { siteOrigin } from '../../lib/env';
-import { field, isEmail, readFormData, safeNext, withQuery } from '../../lib/forms';
+import { checked, field, isEmail, readFormData, safeNext, withQuery } from '../../lib/forms';
 import { sendConfirmNewsletterEmail } from '../../lib/mail';
 import { rateKey, rateLimit } from '../../lib/rateLimit';
 import {
@@ -58,6 +58,7 @@ export const POST: APIRoute = async ({ request, locals, cookies, redirect, url }
   }
   const email = field(fd, 'email').toLowerCase();
   if (!isEmail(email)) return fail('Zadej platný e-mail.');
+  if (!checked(fd, 'consent')) return fail('Potvrď souhlas s odběrem newsletteru.');
   try {
     if (!(await rateLimit(rateKey(locals.clientIp, 'newsletter-ip'), IP_LIMIT, WINDOW_MS))) {
       return fail(TOO_MANY, 429);

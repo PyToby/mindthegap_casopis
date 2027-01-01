@@ -1,5 +1,5 @@
 import { alias } from 'drizzle-orm/pg-core';
-import { and, asc, desc, eq, inArray, isNotNull, lte, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, or, sql } from 'drizzle-orm';
 import { db } from '../db';
 import {
   articleBlocks,
@@ -14,7 +14,7 @@ import {
   terms,
   users,
 } from '../db/schema';
-import { POLL_QUESTIONS, SECTIONS } from './staticContent';
+import { SECTIONS } from './staticContent';
 import {
   DAY_MS,
   ISSUE_START,
@@ -23,7 +23,6 @@ import {
   isoDay,
   midnight,
   monday,
-  pragueLocalToDate,
   pragueNowIso,
   pragueToday,
   toPragueIso,
@@ -121,7 +120,12 @@ export async function getArticles(opts: ArticleFilters = {}): Promise<ArticleVie
   const now = opts.now ?? new Date();
   const conditions = [];
   if (!opts.includeDrafts) {
-    conditions.push(eq(articles.isDraft, false), lte(articles.publishedAt, now));
+    const currentIssue = issueNumberForDate(pragueToday()) ?? 0;
+    conditions.push(
+      eq(articles.isDraft, false),
+      lte(articles.publishedAt, now),
+      or(isNull(articles.issueNumber), lte(articles.issueNumber, currentIssue)),
+    );
   }
   if (opts.section) conditions.push(eq(articles.sectionKey, opts.section));
   if (opts.authorId != null) conditions.push(eq(articles.authorId, opts.authorId));
@@ -299,24 +303,32 @@ export function issueNumberForDate(day: string): number | null {
   return diff >= 0 ? diff + 1 : null;
 }
 
+/** Current issue number, or null before the first issue starts. */
+export function currentIssueNumber(): number | null {
+  return issueNumberForDate(pragueToday());
+}
+
+/** Next issue number: the current issue + 1 (issue 001 before the first issue). */
+export function nextIssueNumber(): number {
+  return (currentIssueNumber() ?? 0) + 1;
+}
+
+function issueView(number: number): IssueView {
+  const id = isoDay(midnight(ISSUE_START) + (number - 1) * 7 * DAY_MS);
+  return {
+    id,
+    date: id,
+    number,
+    title: `Číslo ${String(number).padStart(3, '0')}`,
+    lead: null,
+  };
+}
+
 /** Weekly issues are derived from the start date and the current week. */
 export async function getIssues(): Promise<IssueView[]> {
-  const today = pragueToday();
-  const startMs = midnight(ISSUE_START);
-  const endMs = midnight(monday(today));
-  const count = Math.max(1, 1 + Math.round((endMs - startMs) / (7 * DAY_MS)));
+  const count = Math.max(1, currentIssueNumber() ?? 1);
   const list: IssueView[] = [];
-  for (let i = 0; i < count; i++) {
-    const id = isoDay(startMs + i * 7 * DAY_MS);
-    const number = i + 1;
-    list.push({
-      id,
-      date: id,
-      number,
-      title: `Číslo ${String(number).padStart(3, '0')}`,
-      lead: null,
-    });
-  }
+  for (let number = 1; number <= count; number++) list.push(issueView(number));
   return list;
 }
 
@@ -326,25 +338,6 @@ export async function findIssueByNumber(n: number): Promise<IssueView | null> {
 }
 
 type PollRow = typeof polls.$inferSelect;
-
-function autoPollValues(wk: string) {
-  let title = 'Anketa týdne';
-  let optionTexts: string[] = ['Ano', 'Ne'];
-  if (POLL_QUESTIONS.length > 0) {
-    const i = Math.round((midnight(wk) - midnight(ISSUE_START)) / (7 * DAY_MS));
-    const tpl = POLL_QUESTIONS[((i % POLL_QUESTIONS.length) + POLL_QUESTIONS.length) % POLL_QUESTIONS.length];
-    title = tpl.question;
-    optionTexts = tpl.options;
-  }
-  return {
-    weekStart: wk,
-    title,
-    startAt: pragueLocalToDate(`${wk}T00:00`),
-    endAt: pragueLocalToDate(`${addDays(wk, 6)}T23:59`),
-    isAuto: true,
-    optionTexts,
-  };
-}
 
 /** Load options, vote counts and the user's own vote for many polls with three queries. */
 async function loadPollViews(pollRows: PollRow[], userId: string | null): Promise<PollView[]> {
@@ -414,89 +407,54 @@ async function loadPollViews(pollRows: PollRow[], userId: string | null): Promis
   });
 }
 
-async function loadPoll(pollId: number, userId: string | null): Promise<PollView | null> {
-  const pollRow = (await db.select().from(polls).where(eq(polls.id, pollId)).limit(1))[0];
-  if (!pollRow) return null;
-  const [view] = await loadPollViews([pollRow], userId);
+/** Active poll: an approved poll whose start and end contain now. */
+export async function getActivePoll(userId: string | null = null): Promise<PollView | null> {
+  const now = new Date();
+  const row = (
+    await db
+      .select()
+      .from(polls)
+      .where(and(lte(polls.startAt, now), gte(polls.endAt, now)))
+      .orderBy(desc(polls.startAt))
+      .limit(1)
+  )[0];
+  if (!row) return null;
+  const [view] = await loadPollViews([row], userId);
   return view ?? null;
 }
 
-/** Return polls for the given weeks, creating any automatic polls that are missing. */
-async function ensurePolls(weeks: string[]): Promise<PollRow[]> {
-  if (weeks.length === 0) return [];
-  const existing = await db.select().from(polls).where(inArray(polls.weekStart, weeks));
-  const have = new Set(existing.map((p) => p.weekStart));
-  const missing = weeks.filter((w) => !have.has(w));
-  if (missing.length === 0) return existing;
-  const prepared = missing.map((wk) => autoPollValues(wk));
-  const inserted = await db
-    .insert(polls)
-    .values(
-      prepared.map((p) => ({
-        weekStart: p.weekStart,
-        title: p.title,
-        startAt: p.startAt,
-        endAt: p.endAt,
-        isAuto: p.isAuto,
-      })),
-    )
-    .onConflictDoNothing({ target: polls.weekStart })
-    .returning();
-  const optionValues = inserted.flatMap((row) => {
-    const prep = prepared.find((p) => p.weekStart === row.weekStart);
-    if (!prep) return [];
-    return prep.optionTexts.map((text, position) => ({
-      pollId: row.id,
-      position,
-      text: text.slice(0, 120),
-    }));
-  });
-  if (optionValues.length > 0) await db.insert(pollOptions).values(optionValues);
-  return db.select().from(polls).where(inArray(polls.weekStart, weeks));
+/** Alias used by the poll pages and the vote endpoint. Returns null when no poll is running. */
+export async function getCurrentWeekPoll(userId: string | null = null): Promise<PollView | null> {
+  return getActivePoll(userId);
 }
 
-/** Return the poll for a week (Monday date). Creates the automatic poll from the question bank if missing. */
-export async function getOrCreatePoll(week: string, userId: string | null = null): Promise<PollView> {
-  const wk = monday(week);
-  const existing = (await db.select().from(polls).where(eq(polls.weekStart, wk)).limit(1))[0];
-  if (existing) {
-    return (await loadPollViews([existing], userId))[0]!;
-  }
-  const { optionTexts, ...values } = autoPollValues(wk);
-  const inserted = await db
-    .insert(polls)
-    .values(values)
-    .onConflictDoNothing({ target: polls.weekStart })
-    .returning();
-
-  let pollId = inserted[0]?.id;
-  if (!pollId) {
-    pollId = (await db.select().from(polls).where(eq(polls.weekStart, wk)).limit(1))[0]?.id;
-  }
-  if (!pollId) throw new Error('Anketu se nepodařilo vytvořit.');
-  if (inserted[0]) {
-    await db.insert(pollOptions).values(
-      optionTexts.map((text, position) => ({ pollId: pollId!, position, text: text.slice(0, 120) })),
-    );
-  }
-  return (await loadPoll(pollId, userId))!;
+function pollIssue(issueList: IssueView[], week: string): IssueView | null {
+  const found = issueList.find((i) => i.id === week);
+  if (found) return found;
+  const number = issueNumberForDate(week);
+  if (number == null) return null;
+  return {
+    id: week,
+    date: week,
+    number,
+    title: `Číslo ${String(number).padStart(3, '0')}`,
+    lead: null,
+  };
 }
 
-export async function getCurrentWeekPoll(userId: string | null = null): Promise<PollView> {
-  return getOrCreatePoll(monday(pragueToday()), userId);
-}
-
+/** Approved polls that have already started, newest first. Polls always come from the database only. */
 export async function getIssuesWithPolls(userId: string | null = null) {
   const issueList = await getIssues();
-  const rows = await ensurePolls(issueList.map((issue) => issue.id));
+  const rows = await db
+    .select()
+    .from(polls)
+    .where(lte(polls.startAt, new Date()))
+    .orderBy(desc(polls.weekStart));
   const views = await loadPollViews(rows, userId);
-  const byWeek = new Map(views.map((v) => [v.week, v]));
-  const reversed = [...issueList].reverse();
   const items = [];
-  for (const issue of reversed) {
-    const poll = byWeek.get(issue.id);
-    if (!poll) throw new Error('Anketu se nepodařilo vytvořit.');
-    items.push({ issue, poll });
+  for (const poll of views) {
+    const issue = pollIssue(issueList, poll.week);
+    if (issue) items.push({ issue, poll });
   }
   return { issues: issueList, items };
 }
@@ -521,6 +479,8 @@ export async function getAdminData() {
   const authorIdByUser = new Map<string, number>();
   for (const a of authorRows) if (a.userId) authorIdByUser.set(a.userId, a.id);
   const issueList = await getIssues();
+  const nextNumber = nextIssueNumber();
+  if (!issueList.some((i) => i.number === nextNumber)) issueList.push(issueView(nextNumber));
   const pollRows = await db.select().from(polls).orderBy(desc(polls.weekStart));
   const pollList: PollView[] = await loadPollViews(pollRows, null);
   return {
@@ -534,6 +494,7 @@ export async function getAdminData() {
     })),
     legacyAuthors: authorRows.filter((a) => !a.userId).map((a) => ({ id: a.id, name: a.name })),
     issues: issueList,
+    nextIssueNumber: nextNumber,
     polls: pollList,
     pollCount: pollRows.length,
   };

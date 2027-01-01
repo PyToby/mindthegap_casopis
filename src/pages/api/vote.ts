@@ -12,7 +12,7 @@ export const POST: APIRoute = async ({ request, locals, redirect }) => {
     next = safeNext(field(fd, 'next'), '/anketa');
     if (!user) throw new Error('Nejdřív se přihlas.');
     const poll = await getCurrentWeekPoll(user.id);
-    if (!poll.isOpen) throw new Error('Hlasování skončilo.');
+    if (!poll || !poll.isOpen) throw new Error('Žádná anketa právě neběží.');
     if (poll.mine != null) throw new Error('Už jsi hlasoval.');
     const optionId = Number(field(fd, 'choice'));
     if (!poll.options.some((o) => o.id === optionId)) throw new Error('Vyber platnou možnost.');
