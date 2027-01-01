@@ -3,7 +3,7 @@ import type { Common } from '../lib/page';
 import type { SessionUser } from '../lib/auth';
 import { fmtDate } from '../lib/dates';
 import Icon from '../components/Icon.astro';
-import { GA_MEASUREMENT_ID, OPERATOR } from '../lib/staticContent';
+import { GTM_CONTAINER_ID, OPERATOR } from '../lib/staticContent';
 import {
   DEFAULT_DESCRIPTION,
   OG_IMAGE,
@@ -17,7 +17,7 @@ import {
   websiteJsonLd,
 } from '../lib/seo';
 
-const gaId = /^G-[A-Z0-9]{6,}$/.test(GA_MEASUREMENT_ID) ? GA_MEASUREMENT_ID : '';
+const gtmId = /^GTM-[A-Z0-9]{6,}$/.test(GTM_CONTAINER_ID) ? GTM_CONTAINER_ID : '';
 
 const {
   title = '',
@@ -192,7 +192,7 @@ const loginText = user ? 'Můj účet' : 'Přihlásit se';
             <a href="/soukromi">Ochrana osobních údajů</a>
             <a href="/podminky">Obchodní podmínky</a>
             <a href="/cookies">Cookies</a>
-            {gaId && <button type="button" class="foot-btn" data-do="consent-open">Nastavení cookies</button>}
+            {gtmId && <button type="button" class="foot-btn" data-do="consent-open">Nastavení cookies</button>}
           </div>
         </div>
         <div class="foot-id">
@@ -225,14 +225,14 @@ const loginText = user ? 'Můj účet' : 'Přihlásit se';
         </div>
       </div>
     )}
-    {gaId && (
-      <div class="consent" id="consent" role="region" aria-labelledby="consent-title" data-consent data-ga-id={gaId} hidden>
+    {gtmId && (
+      <div class="consent" id="consent" role="region" aria-labelledby="consent-title" data-consent data-gtm-id={gtmId} hidden>
         <div class="consent-box">
           <div class="consent-copy">
             <h2 id="consent-title">Cookies a měření návštěvnosti</h2>
             <p>
               Používáme technické cookies pro přihlášení a odběr newsletteru. S tvým souhlasem zapneme
-              také Google Analytics, který nám ukáže, co lidi na webu zajímá. Bez souhlasu ho nenačteme.
+              také Google Analytics (přes Google Tag Manager), který nám ukáže, co lidi na webu zajímá. Bez souhlasu ho nenačteme.
               Podrobnosti najdeš na stránce <a href="/cookies">Cookies</a>.
             </p>
           </div>

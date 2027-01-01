@@ -249,10 +249,10 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-/* Cookie consent and Google Analytics (loaded only after consent). */
+/* Cookie consent and Google Tag Manager (loaded only after consent). GA4 runs as a tag inside GTM. */
 const CONSENT_KEY = 'mtg-consent';
 const consentEl = $('[data-consent]');
-const gaId = consentEl?.dataset.gaId || '';
+const gtmId = consentEl?.dataset.gtmId || '';
 function readConsent() {
   try {
     const v = localStorage.getItem(CONSENT_KEY);
@@ -266,19 +266,15 @@ function saveConsent(v) {
     localStorage.setItem(CONSENT_KEY, v);
   } catch {}
 }
-function loadGa() {
-  if (!gaId || window.__mtgGaLoaded) return;
-  window.__mtgGaLoaded = true;
+function loadAnalytics() {
+  if (!gtmId || window.__mtgAnalyticsLoaded) return;
+  window.__mtgAnalyticsLoaded = true;
   window.dataLayer = window.dataLayer || [];
-  window.gtag = function () {
-    window.dataLayer.push(arguments);
-  };
-  window.gtag('js', new Date());
-  window.gtag('config', gaId, { anonymize_ip: true });
-  const s = document.createElement('script');
-  s.async = true;
-  s.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(gaId);
-  document.head.appendChild(s);
+  window.dataLayer.push({ 'gtm.start': new Date().getTime(), event: 'gtm.js' });
+  const g = document.createElement('script');
+  g.async = true;
+  g.src = 'https://www.googletagmanager.com/gtm.js?id=' + encodeURIComponent(gtmId);
+  document.head.appendChild(g);
 }
 function clearGaCookies() {
   const host = location.hostname;
@@ -297,15 +293,15 @@ function showConsent() {
 function applyConsent(v) {
   saveConsent(v);
   if (consentEl) consentEl.hidden = true;
-  if (v === 'granted') loadGa();
-  else if (window.__mtgGaLoaded) {
+  if (v === 'granted') loadAnalytics();
+  else if (window.__mtgAnalyticsLoaded) {
     clearGaCookies();
     location.reload();
   }
 }
-if (consentEl && gaId) {
+if (consentEl && gtmId) {
   const stored = readConsent();
-  if (stored === 'granted') loadGa();
+  if (stored === 'granted') loadAnalytics();
   else if (!stored) showConsent();
 }
 

@@ -2,8 +2,10 @@
 
 export const SITE_MARK_URL = '/img/mark.svg';
 
-/** Google Analytics 4 measurement ID, e.g. 'G-ABCDE12345'. Leave the placeholder to keep analytics off. */
-export const GA_MEASUREMENT_ID = '[DOPLNIT: G-XXXXXXXX]';
+/** GA4 measurement ID, configured as a tag inside the GTM container. The app does not load gtag.js directly. */
+export const GA_MEASUREMENT_ID = 'G-ZHSY39J5DM';
+/** Google Tag Manager container ID. Leave empty to keep analytics off. */
+export const GTM_CONTAINER_ID = 'GTM-5FS8BMH2';
 export const GLOSSARY_START = '2026-12-01';
 
 export const SECTIONS = [
@@ -143,7 +145,7 @@ Jaké údaje zpracováváme
 - Při odběru newsletteru: e-mail, stav odběru, potvrzovací a odhlašovací token.
 - Technické údaje: IP adresa a e-mail pro omezení počtu pokusů při registraci a přihlášení, technické záznamy serveru pro bezpečnost provozu.
 
-Nesbíráme telefonní číslo ani adresu. Nepoužíváme reklamní nástroje ani profilování k reklamě a nepoužíváme automatizované rozhodování. Návštěvnost měříme přes Google Analytics 4 jen s tvým souhlasem.
+Nesbíráme telefonní číslo ani adresu. Nepoužíváme reklamní nástroje ani profilování k reklamě a nepoužíváme automatizované rozhodování. Návštěvnost měříme přes Google Analytics 4 (načítaný přes Google Tag Manager) jen s tvým souhlasem.
 
 Proč údaje zpracováváme a na jakém základě
 
@@ -162,7 +164,7 @@ Jak dlouho údaje ukládáme
 
 Komu údaje předáváme
 
-Údaje zpracovávají naši dodavatelé jako zpracovatelé podle čl. 28 GDPR: poskytovatel databáze a úložiště obrázků Supabase, poskytovatel hostingu a sítě Cloudflare, poskytovatel odesílání e-mailů Rosti.cz (SMTP server cow1.rosti.cz), poskytovatel serveru Rosti.cz a po tvém souhlasu také Google Ireland Limited pro Google Analytics 4. Cloudflare Workers AI používáme výhradně pro návrhy pojmů do slovníčku z redakčních dat, nikoli pro osobní údaje uživatelů.
+Údaje zpracovávají naši dodavatelé jako zpracovatelé podle čl. 28 GDPR: poskytovatel databáze a úložiště obrázků Supabase, poskytovatel hostingu a sítě Cloudflare, poskytovatel odesílání e-mailů Rosti.cz (SMTP server cow1.rosti.cz), poskytovatel serveru Rosti.cz a po tvém souhlasu také Google Ireland Limited pro Google Analytics 4 a Google Tag Manager. Cloudflare Workers AI používáme výhradně pro návrhy pojmů do slovníčku z redakčních dat, nikoli pro osobní údaje uživatelů.
 
 Databáze a obrázky jsou uložené u Supabase v Irsku (EU). Google Analytics předává údaje Googlu do USA; toto předání kryje rámec EU–USA pro ochranu osobních údajů (Data Privacy Framework). Osobní údaje neprodáváme.
 
@@ -176,7 +178,7 @@ Máš právo na přístup k údajům, jejich opravu, výmaz, omezení zpracován
 
 Cookies a ukládání v prohlížeči
 
-Web používá technické a funkční cookies a úložiště prohlížeče. Pro měření návštěvnosti používáme Google Analytics 4, ale jen po tvém předchozím souhlasu. Souhlas můžeš kdykoli odvolat. Podrobnosti a seznam cookies najdeš na stránce [Cookies](/cookies).
+Web používá technické a funkční cookies a úložiště prohlížeče. Pro měření návštěvnosti používáme Google Analytics 4 a Google Tag Manager, ale jen po tvém předchozím souhlasu. Souhlas můžeš kdykoli odvolat. Podrobnosti a seznam cookies najdeš na stránce [Cookies](/cookies).
 
 Zabezpečení a děti
 
@@ -194,7 +196,7 @@ Cookies jsou malé soubory, které web ukládá do tvého prohlížeče. Vedle c
 
 Musíš dát souhlas s cookies?
 
-Web používá technické a funkční cookies, které jsou nezbytné pro přihlášení, odběr newsletteru a uložení tvé volby vzhledu. Ty nepotřebují souhlas. Pro měření návštěvnosti používáme Google Analytics 4. Ten ukládá analytické cookies, a proto ho načteme až poté, co klikneš na „Přijmout vše“. Dokud nesouhlasíš, žádné analytické cookies se neuloží. Svou volbu můžeš kdykoli změnit tlačítkem „Nastavení cookies“ v patičce.
+Web používá technické a funkční cookies, které jsou nezbytné pro přihlášení, odběr newsletteru a uložení tvé volby vzhledu. Ty nepotřebují souhlas. Pro měření návštěvnosti používáme Google Analytics 4 a Google Tag Manager. Ty ukládají analytické cookies, a proto je načteme až poté, co klikneš na „Přijmout vše“. Dokud nesouhlasíš, žádné analytické cookies se neuloží. Svou volbu můžeš kdykoli změnit tlačítkem „Nastavení cookies“ v patičce.
 
 | Název | Kde | Účel | Kategorie | Doba |
 | --- | --- | --- | --- | --- |
@@ -211,11 +213,11 @@ Cookie mtg_session je technická a potřebná pro fungování účtu. Cookie mtg
 
 Analytické a reklamní nástroje
 
-Pro měření návštěvnosti používáme Google Analytics 4 od společnosti Google. Skript se načte až po tvém souhlasu s analytickými cookies. Souhlas je dobrovolný a můžeš ho kdykoli odvolat tlačítkem „Nastavení cookies“ v patičce; po odvolání smažeme analytické cookies a stránku znovu načteme bez Analytics. Tlačítko „Odmítnout“ je hned vedle tlačítka „Přijmout vše“ ve stejné vrstvě. Reklamní ani profilovací nástroje nepoužíváme.
+Pro měření návštěvnosti používáme Google Analytics 4 a Google Tag Manager od společnosti Google. Skripty se načtou až po tvém souhlasu s analytickými cookies. Souhlas je dobrovolný a můžeš ho kdykoli odvolat tlačítkem „Nastavení cookies“ v patičce; po odvolání smažeme analytické cookies a stránku znovu načteme bez Analytics. Tlačítko „Odmítnout“ je hned vedle tlačítka „Přijmout vše“ ve stejné vrstvě. Reklamní ani profilovací nástroje nepoužíváme.
 
 Služby a obsah třetích stran
 
-Písma, styly a skripty načítáme z našeho serveru, ne z externích sítí. Fotografie mohou být uložené v úložišti Supabase; při jejich načtení obdrží tento poskytovatel technické údaje, typicky IP adresu, jako každý server. Po udělení souhlasu načítáme Google Analytics 4 od Googlu, který při tom obdrží IP adresu a údaje o návštěvě. Data Google zpracovává také mimo EU; předání kryje rámec EU–USA pro ochranu osobních údajů (Data Privacy Framework). Nevkládáme do webu sledovací pixely ani pluginy sociálních sítí. Odkazy na sociální sítě jsou jen obyčejné odkazy.
+Písma, styly a skripty načítáme z našeho serveru, ne z externích sítí. Fotografie mohou být uložené v úložišti Supabase; při jejich načtení obdrží tento poskytovatel technické údaje, typicky IP adresu, jako každý server. Po udělení souhlasu načítáme Google Analytics 4 a Google Tag Manager od Googlu, které při tom obdrží IP adresu a údaje o návštěvě. Data Google zpracovává také mimo EU; předání kryje rámec EU–USA pro ochranu osobních údajů (Data Privacy Framework). Nevkládáme do webu sledovací pixely ani pluginy sociálních sítí. Odkazy na sociální sítě jsou jen obyčejné odkazy.
 
 Jak cookies smazat
 
